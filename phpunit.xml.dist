@@ -11,14 +11,8 @@
   stopOnFailure="false"
 >
   <testsuites>
-    <testsuite name="Package-Name">
+    <testsuite name="StarterRuntime">
       <directory>tests</directory>
     </testsuite>
   </testsuites>
-
-  <source>
-    <include>
-      <directory suffix=".php">./src</directory>
-    </include>
-  </source>
 </phpunit>

@@ -25,7 +25,7 @@
 *.gif  binary
 *.ttf  binary
 
-# exclude files from the archive
+# exclude files from the archive; a project needs only `layers` and `scaffold.json`
 .agents                         export-ignore
 .claude                         export-ignore
 .env                            export-ignore

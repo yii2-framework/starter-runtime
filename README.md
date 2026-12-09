@@ -5,69 +5,69 @@
         <source media="(prefers-color-scheme: light)" srcset="https://www.yiiframework.com/image/design/logo/yii3_full_for_light.svg">
         <img src="https://www.yiiframework.com/image/design/logo/yii3_full_for_light.svg" alt="Yii Framework" width="80%">
     </picture>
-    <h1 align="center">Template</h1>
+    <h1 align="center">Starter Runtime</h1>
     <br>
 </p>
 <!-- markdownlint-enable MD041 -->
 
 <p align="center">
-    <a href="https://github.com/yii2-extensions/template/actions/workflows/build.yml" target="_blank">
-        <img src="https://img.shields.io/github/actions/workflow/status/yii2-extensions/template/build.yml?style=for-the-badge&label=PHPUnit&logo=github" alt="PHPUnit">
+    <a href="https://github.com/yii2-framework/starter-runtime/actions/workflows/build.yml" target="_blank">
+        <img src="https://img.shields.io/github/actions/workflow/status/yii2-framework/starter-runtime/build.yml?style=for-the-badge&label=PHPUnit&logo=github" alt="PHPUnit">
     </a>
-    <a href="https://codecov.io/github/yii2-extensions/template" target="_blank">
-        <img src="https://img.shields.io/codecov/c/github/yii2-extensions/template.svg?style=for-the-badge&logo=codecov&logoColor=white&label=Coverage" alt="Coverage">
-    </a>
-    <a href="https://dashboard.stryker-mutator.io/reports/github.com/yii2-extensions/template/main" target="_blank">
-        <img src="https://img.shields.io/endpoint?style=for-the-badge&url=https%3A%2F%2Fbadge-api.stryker-mutator.io%2Fgithub.com%2Fyii2-extensions%2Ftemplate%2Fmain" alt="Mutation Testing">
-    </a>
-    <a href="https://github.com/yii2-extensions/template/actions/workflows/static.yml" target="_blank">
-        <img src="https://img.shields.io/github/actions/workflow/status/yii2-extensions/template/static.yml?style=for-the-badge&label=PHPStan&logo=github" alt="PHPStan">
+    <a href="https://github.com/yii2-framework/starter-runtime/actions/workflows/static.yml" target="_blank">
+        <img src="https://img.shields.io/github/actions/workflow/status/yii2-framework/starter-runtime/static.yml?style=for-the-badge&label=PHPStan&logo=github" alt="PHPStan">
     </a>
 </p>
 
 <p align="center">
-    <strong>A Yii2 extension template to create your own Yii2 extensions</strong><br>
-    <em>PHPUnit, PHPStan, Infection, ECS, and GitHub Actions ready out of the box</em>
+    <strong>Runtime layers for applications built from <code>yii2-framework/starter</code></strong><br>
+    <em>Pick one layer: Apache, nginx with PHP-FPM or FrankenPHP in classic mode, each started with Docker Compose</em>
 </p>
 
-## Features
+## How it works
 
-<picture>
-    <source media="(min-width: 768px)" srcset="https://raw.githubusercontent.com/yii2-extensions/template/main/docs/svgs/features.svg">
-    <img src="https://raw.githubusercontent.com/yii2-extensions/template/main/docs/svgs/features-mobile.svg" alt="Feature Overview" style="width: 100%;">
-</picture>
+This package is a [`php-forge/scaffold`][scaffold] provider for the runtime of an application built from
+[`yii2-framework/starter`][starter]: the server that answers the HTTP requests. It ships its files only through named
+layers, and a project takes one of them:
+
+| Layer         | What it ships                                        | Needs    |
+| ------------- | ---------------------------------------------------- | -------- |
+| `apache`      | Apache with mod_php, run with Docker Compose.        | `docker` |
+| `nginx`       | nginx with PHP-FPM, run with Docker Compose.         | `docker` |
+| `franken-php` | FrankenPHP in classic mode, run with Docker Compose. | `docker` |
+
+`scaffold.json` declares everything a layer brings, so nothing about it is written anywhere else. Every layer:
+
+- extends the starter, so it is applied after the base application. It ships no file of the starter: the application
+  keeps running the starter's `public/index.php` unchanged, one PHP request per HTTP request, and needs no configuration
+  and no Composer package;
+- writes the server configuration and a `compose.yaml` that builds the image and serves the application at
+  `http://localhost:8080`, with the project mounted in the container and PHP running as the owner of the project;
+- serves the files under `public/`, sends every other request to `public/index.php`, refuses hidden files and every
+  other PHP file, and adds the `X-Content-Type-Options`, `X-Frame-Options` and `Referrer-Policy` headers.
+
+The worker runtimes, FrankenPHP in worker mode and RoadRunner, are planned as two more layers of this package.
 
 ## Quick start
 
-### Installation
+Start from an application created with `yii2-framework/starter` and `php-forge/scaffold` `^0.5`, then add a layer and
+start it:
 
 ```bash
-composer require github_username/github_repository-name "yiisoft/yii2:^22.0@dev"
+composer require yii2-framework/starter-runtime:^0.1@dev
+vendor/bin/scaffold add yii2-framework/starter-runtime --layer=nginx          # shows the plan
+vendor/bin/scaffold add yii2-framework/starter-runtime --layer=nginx --yes    # applies it and writes the files
+docker compose up --detach
 ```
 
-### Basic usage
-
-Describe how to use your extension in a basic way.
-
-```php
-use yii\template\Example;
-
-$example = new Example();
-
-$legacy = $example->getExample(true);
-```
+The application answers at `http://localhost:8080`. Replace `nginx` with `apache` or `franken-php` for another server.
+The [installation guide](https://github.com/yii2-framework/starter-runtime/blob/main/docs/installation.md) lists the
+files of each layer, how to change the port, and how to switch to another layer or take it out again.
 
 ## Documentation
 
-Practical guides and examples for creating and testing a Yii2 extension.
-
-- 📚 [Installation Guide](https://github.com/yii2-extensions/template/blob/main/docs/installation.md)
-- ⚙️ [Configuration Guide](https://github.com/yii2-extensions/template/blob/main/docs/configuration.md)
-- 💡 [Usage Examples](https://github.com/yii2-extensions/template/blob/main/docs/examples.md)
-- 🧪 [Testing Guide](https://github.com/yii2-extensions/template/blob/main/docs/testing.md)
-
-The guides and the [API reference](https://yii2-framework.github.io/docs/extensions/template/reference/) generated from
-the PHPDoc in `src/` are published at <https://yii2-framework.github.io/docs/extensions/template/>.
+- 📚 [Installation Guide](https://github.com/yii2-framework/starter-runtime/blob/main/docs/installation.md)
+- 🧪 [Testing Guide](https://github.com/yii2-framework/starter-runtime/blob/main/docs/testing.md)
 
 ## AI assistance
 
@@ -80,7 +80,7 @@ verification.
   conventions.
 
 The hosted documentation covers Yii 22.0. If it does not match the installed revision or is unavailable, use the
-[repository guides](#documentation), the source PHPDoc and the [changelog](CHANGELOG.md).
+[repository guides](#documentation), the files under `layers/` and the [changelog](CHANGELOG.md).
 
 ## Package information
 
@@ -89,14 +89,13 @@ The hosted documentation covers Yii 22.0. If it does not match the installed rev
 
 ## Project status
 
-[![PHPStan Level Max](https://img.shields.io/badge/PHPStan-Level%20Max-4F5D95.svg?style=for-the-badge&logo=github&logoColor=white)](https://github.com/yii2-extensions/template/actions/workflows/static.yml)
-[![Quality](https://img.shields.io/github/actions/workflow/status/yii2-extensions/template/quality.yml?style=for-the-badge&label=Quality&logo=github)](https://github.com/yii2-extensions/template/actions/workflows/quality.yml)
-[![StyleCI](https://img.shields.io/badge/dynamic/xml?url=https%3A%2F%2Fgithub.styleci.io%2Frepos%2F698621511%2Fshield%3Fbranch%3Dmain&query=%2F%2F*%5Blocal-name%28%29%3D%27text%27%5D%5B2%5D&label=StyleCI&style=for-the-badge&logo=github&logoColor=white&color=4F5D95)](https://github.styleci.io/repos/698621511?branch=main)
+[![PHPStan Level Max](https://img.shields.io/badge/PHPStan-Level%20Max-4F5D95.svg?style=for-the-badge&logo=github&logoColor=white)](https://github.com/yii2-framework/starter-runtime/actions/workflows/static.yml)
+[![Quality](https://img.shields.io/github/actions/workflow/status/yii2-framework/starter-runtime/quality.yml?style=for-the-badge&label=Quality&logo=github)](https://github.com/yii2-framework/starter-runtime/actions/workflows/quality.yml)
 
 ## Security
 
-[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/yii2-extensions/template/badge?style=for-the-badge)](https://scorecard.dev/viewer/?uri=github.com/yii2-extensions/template)
-[![Zizmor](https://img.shields.io/github/actions/workflow/status/yii2-extensions/template/security.yml?style=for-the-badge&label=Zizmor&logo=github)](https://github.com/yii2-extensions/template/actions/workflows/security.yml)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/yii2-framework/starter-runtime/badge?style=for-the-badge)](https://scorecard.dev/viewer/?uri=github.com/yii2-framework/starter-runtime)
+[![Zizmor](https://img.shields.io/github/actions/workflow/status/yii2-framework/starter-runtime/security.yml?style=for-the-badge&label=Zizmor&logo=github)](https://github.com/yii2-framework/starter-runtime/actions/workflows/security.yml)
 
 ## Built with AI
 
@@ -114,3 +113,6 @@ The hosted documentation covers Yii 22.0. If it does not match the installed rev
 ## License
 
 [![License](https://img.shields.io/badge/License-BSD--3--Clause-brightgreen.svg?style=for-the-badge&logo=opensourceinitiative&logoColor=white&labelColor=555555)](LICENSE)
+
+[scaffold]: https://github.com/php-forge/scaffold
+[starter]: https://github.com/yii2-framework/starter

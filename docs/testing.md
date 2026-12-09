@@ -1,138 +1,64 @@
 # Testing
 
-This package provides a consistent set of [Composer](https://getcomposer.org/) scripts for local validation.
+This package ships no PHP code: what it distributes is `scaffold.json` and the files under `layers/`. The suite checks
+both through the engine that applies them, [`php-forge/scaffold`][scaffold], against the files of
+[`yii2-framework/starter`][starter].
 
-Tool references:
-
-- [Actionlint](https://github.com/rhysd/actionlint) for GitHub Actions workflow linting.
-- [Codespell](https://github.com/codespell-project/codespell) for spelling checks.
-- [Composer Require Checker](https://github.com/maglnet/ComposerRequireChecker) for dependency definition checks.
-- [Easy Coding Standard (ECS)](https://github.com/easy-coding-standard/easy-coding-standard) for coding standards.
-- [EditorConfig Checker](https://github.com/editorconfig-checker/editorconfig-checker) for EditorConfig compliance.
-- [Gitleaks](https://github.com/gitleaks/gitleaks) for secret scanning.
-- [Infection](https://infection.github.io/) for mutation testing.
-- [Markdownlint-cli2](https://github.com/DavidAnson/markdownlint-cli2) for Markdown linting.
-- [PHPStan](https://phpstan.org/) for static analysis.
-- [PHPUnit](https://phpunit.de/) for unit tests.
-- [Prettier](https://prettier.io/) for Markdown and YAML formatting checks.
-- [Rector](https://github.com/rectorphp/rector) for automated refactoring.
-- [Yamllint](https://github.com/adrienverge/yamllint) for YAML linting.
-- [Zizmor](https://github.com/zizmorcore/zizmor) for GitHub Actions security audits.
-
-## Automated refactoring (Rector)
-
-Run Rector to apply automated code refactoring. This command modifies files.
+## Run the checks
 
 ```bash
-composer rector
+composer tests          # PHPUnit
+composer static         # PHPStan on the tests
+composer ecs-check      # coding standard of the tests
+composer rector-check   # Rector, without changing files
 ```
 
-Preview the refactoring without modifying files.
+On PHP 8.6 install the development requirements with `composer update --ignore-platform-req=php`.
 
-```bash
-composer rector-check
-```
+## How the suite works
 
-## Coding standards (ECS)
+- `tests/Support/ScaffoldProject.php` builds a project under `runtime/tests/<name>`. Its `composer.json` allows the
+  starter, and its `vendor/composer/installed.php` names the starter Composer installed for this repository and a copy
+  of what the package distributes: `composer.json`, `scaffold.json` and `layers/`. The starter is applied first, as in a
+  new application.
+- Each test then runs the `vendor/bin/scaffold` console application in a child process (`add`, `remove`, `prune`,
+  `sync`, `status --format=json`), so the manifest is loaded, resolved and applied as in a real project. `COMPOSER` and
+  `COMPOSER_VENDOR_DIR` are left out of the child environment.
+- `tests/Provider/LayerProvider.php` holds the expected files of each layer, the same tables as the
+  [installation guide](installation.md#layers).
+- `php-forge/scaffold` is a development requirement with its Composer plugin disabled in `allow-plugins`: the tests use
+  the console application only, and nothing is scaffolded into this repository.
 
-Check coding standards without modifying files.
+## What is covered
 
-```bash
-composer ecs-check
-```
+| Tests          | Cover                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `LayerTest`    | For each layer, `add --layer=<name> --yes` writes exactly the documented files, in mode `replace`, with the bytes of their source; the files of the starter stay synced; `composer.json` records the selection and gains no requirement. For each switch between two layers, the orphans are the files only the old layer ships, `prune --force` deletes them and `compose.yaml` holds the new layer's. An unknown layer, and a project that selects none, are stopped with the list of layers. |
+| `ManifestTest` | `scaffold.json` declares only `layers`, the three documented ones, each with its `summary`, `requires-tools` and `extends`; every file under `layers/` is the source of a layer; `composer.json` names the manifest and requires only PHP and the starter.                                                                                                                                                                                                                                      |
 
-Apply coding standard fixes. Review the changes before keeping them.
+## What is not covered
 
-```bash
-composer ecs
-```
+The suite does not start the servers. Each layer is served by hand before a release:
 
-## Dependency definition check
+1. Create an application from the starter, require this package and add the layer.
+2. Run `./yii migrate`, then `docker compose up --detach --build`.
+3. Expect 200 from `/`, `/site/about`, `/site/contact`, `/user/login` and a file under `public/images/`; 404 from Yii
+   for a missing path; 403 for `/.env`, `/assets/.gitignore` and `/router.php`; the three security headers on every
+   answer; and a login as the seeded administrator.
+4. Run `docker compose down --rmi local`.
 
-Verify that runtime dependencies are correctly declared in `composer.json`.
-
-```bash
-composer check-dependencies
-```
-
-## Mutation testing (Infection)
-
-Run mutation testing.
-
-```bash
-composer mutation
-```
-
-Run mutation testing with PHPStan static analysis enabled.
-
-```bash
-composer mutation-static
-```
-
-Thresholds, thread count and memory options live in `infection.json5`. CI enforces the same thresholds.
+There is no coverage report and no mutation testing: the package has no PHP code to measure.
 
 ## Repository quality checks
 
 CI runs actionlint, codespell, EditorConfig Checker, markdownlint-cli2, Prettier and yamllint through the shared
-[yii2-framework/actions](https://github.com/yii2-framework/actions) quality workflow. The repository's formatting rules
-stay in `.editorconfig`.
-
-Make actionlint and ShellCheck available on `PATH` to lint workflows locally.
+[yii2-framework/actions](https://github.com/yii2-framework/actions) quality workflow, and zizmor and Gitleaks through
+its security workflow.
 
 ```bash
 composer actionlint
-```
-
-## Static analysis (PHPStan)
-
-Run static analysis.
-
-```bash
-composer static
-```
-
-## Unit tests (PHPUnit)
-
-Run the full test suite.
-
-```bash
-composer tests
-```
-
-## Workflow security checks
-
-CI runs zizmor and Gitleaks through the shared security workflow. Gitleaks uses its default rules. The Gitleaks scan
-requires `GITLEAKS_LICENSE` in the workflow.
-
-Make zizmor available on `PATH` to audit the workflows locally with the same pedantic persona.
-
-```bash
-composer zizmor
-```
-
-Zizmor needs GitHub API access for its online audits. Use the offline flag to run without API access.
-
-```bash
 composer zizmor -- --offline
 ```
 
-Report hosted CI execution and its PHP/OS matrix separately from these local commands. Keep generated reports in ignored
-`internal/`.
-
-## Passing extra arguments
-
-Composer scripts support forwarding additional arguments using `--`.
-
-Run PHPUnit with code coverage report generation.
-
-```bash
-composer tests -- --coverage-html internal/coverage
-```
-
-Run PHPStan with a different memory limit.
-
-```bash
-composer static -- --memory-limit=512M
-```
-
-[Back to documentation](../README.md#documentation)
+[scaffold]: https://github.com/php-forge/scaffold
+[starter]: https://github.com/yii2-framework/starter

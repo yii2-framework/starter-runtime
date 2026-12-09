@@ -1,0 +1,22 @@
+# Routing and access rules of the `apache` layer of yii2-framework/starter-runtime.
+#
+# Apache reads this file when the virtual host allows `AllowOverride FileInfo` for `public/`; it needs mod_rewrite and
+# mod_headers. Neither is wrapped in `<IfModule>`: without one of them Apache answers 500 and names the missing
+# directive in its error log, instead of serving the application without these rules.
+
+RewriteEngine On
+
+# refuse hidden files and directories, such as `.htaccess` or `.git`; `/.well-known/` stays reachable.
+RewriteRule (^|/)\.(?!well-known(/|$)) - [F]
+
+# refuse every PHP file but the entry script, also with a path after the file name.
+RewriteRule ^(?!index\.php(/|$)).*\.php(/|$) - [F]
+
+# serve a file that exists; send every other request, directories included, to the entry script.
+RewriteCond %{REQUEST_FILENAME} -f
+RewriteRule ^ - [L]
+RewriteRule ^ index.php [L]
+
+Header always set Referrer-Policy "strict-origin-when-cross-origin"
+Header always set X-Content-Type-Options "nosniff"
+Header always set X-Frame-Options "SAMEORIGIN"
