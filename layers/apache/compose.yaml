@@ -1,0 +1,16 @@
+---
+# Docker Compose file of the `apache` layer: Apache with mod_php serves the application at http://localhost:8080.
+#
+# Start it with `docker compose up --detach` and stop it with `docker compose down`. Keep your changes in
+# `compose.override.yaml`, which Compose merges into this file and no layer ships. `APP_PORT` changes the port on the
+# host; `UID` and `GID` must match the owner of the project, so PHP can write `runtime/` and `public/assets/`.
+services:
+  app:
+    build: docker/apache
+    user: "${UID:-1000}:${GID:-1000}"
+    ports:
+      - "${APP_PORT:-8080}:8080"
+    volumes:
+      - ./:/app
+      - ./docker/apache/site.conf:/etc/apache2/sites-available/000-default.conf:ro
+    working_dir: /app

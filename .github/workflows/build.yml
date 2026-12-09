@@ -19,7 +19,8 @@ jobs:
   phpunit:
     uses: yii2-framework/actions/.github/workflows/phpunit.yml@1a1132f393d2572abaf9cc1fe75c5c86fce8c211 # v2.0.8
     with:
-      extensions: sodium
+      # the package ships no PHP code, so there is no coverage to measure or upload.
+      coverage-driver: none
+      # intl is required by yii2-extensions/debug, which the starter requires.
+      extensions: intl
       ignore-platform-reqs-php-version: "[8.6]"
-    secrets:
-      CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}

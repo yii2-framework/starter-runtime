@@ -1,0 +1,37 @@
+# Caddyfile of the `franken-php` layer of yii2-framework/starter-runtime: FrankenPHP in classic mode, where every
+# request runs the entry script from the start, serving `public/` over plain HTTP on port 8080.
+#
+# `frankenphp run` reads it from the project root; `compose.yaml` runs the same command in the container.
+{
+	frankenphp
+}
+
+:8080 {
+	root public
+	log
+
+	header {
+		Referrer-Policy "strict-origin-when-cross-origin"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "SAMEORIGIN"
+	}
+
+	# refuse hidden files and directories, such as `.htaccess` or `.git`; `/.well-known/` stays reachable.
+	@hidden {
+		path */.*
+		not path /.well-known/*
+	}
+	respond @hidden 403
+
+	# refuse every PHP file but the entry script, also with a path after the file name.
+	@php {
+		path *.php *.php/*
+		not path /index.php /index.php/*
+	}
+	respond @php 403
+
+	# serve a file that exists; send every other request to the entry script.
+	php_server {
+		try_files {path} index.php
+	}
+}

@@ -1,0 +1,56 @@
+{
+    "layers": {
+        "apache": {
+            "summary": "Apache with mod_php, run with Docker Compose.",
+            "requires-tools": ["docker"],
+            "copy": [
+                { "from": "layers/apache/compose.yaml", "to": "compose.yaml" },
+                {
+                    "from": "layers/apache/docker/apache/Dockerfile",
+                    "to": "docker/apache/Dockerfile"
+                },
+                {
+                    "from": "layers/apache/docker/apache/site.conf",
+                    "to": "docker/apache/site.conf"
+                },
+                {
+                    "from": "layers/apache/public/.htaccess",
+                    "to": "public/.htaccess"
+                }
+            ],
+            "extends": ["yii2-framework/starter"]
+        },
+        "franken-php": {
+            "summary": "FrankenPHP in classic mode, run with Docker Compose.",
+            "requires-tools": ["docker"],
+            "copy": [
+                { "from": "layers/franken-php/Caddyfile", "to": "Caddyfile" },
+                {
+                    "from": "layers/franken-php/compose.yaml",
+                    "to": "compose.yaml"
+                },
+                {
+                    "from": "layers/franken-php/docker/franken-php/Dockerfile",
+                    "to": "docker/franken-php/Dockerfile"
+                }
+            ],
+            "extends": ["yii2-framework/starter"]
+        },
+        "nginx": {
+            "summary": "nginx with PHP-FPM, run with Docker Compose.",
+            "requires-tools": ["docker"],
+            "copy": [
+                { "from": "layers/nginx/compose.yaml", "to": "compose.yaml" },
+                {
+                    "from": "layers/nginx/docker/nginx/default.conf",
+                    "to": "docker/nginx/default.conf"
+                },
+                {
+                    "from": "layers/nginx/docker/php-fpm/Dockerfile",
+                    "to": "docker/php-fpm/Dockerfile"
+                }
+            ],
+            "extends": ["yii2-framework/starter"]
+        }
+    }
+}
