@@ -1,9 +1,23 @@
 {
+    "composer": {
+        "scripts": {
+            "post-install-cmd": ["@php docker/host-user.php"],
+            "post-update-cmd": ["@php docker/host-user.php"]
+        }
+    },
+    "modes": {
+        ".gitignore": "append"
+    },
     "layers": {
         "apache": {
             "summary": "Apache with mod_php, run with Docker Compose.",
             "requires-tools": ["docker"],
             "copy": [
+                { "from": "layers/shared/project", "to": "." },
+                {
+                    "from": "layers/shared/stubs/gitignore",
+                    "to": ".gitignore"
+                },
                 { "from": "layers/apache/compose.yaml", "to": "compose.yaml" },
                 {
                     "from": "layers/apache/docker/apache/Dockerfile",
@@ -24,6 +38,11 @@
             "summary": "FrankenPHP in classic mode, run with Docker Compose.",
             "requires-tools": ["docker"],
             "copy": [
+                { "from": "layers/shared/project", "to": "." },
+                {
+                    "from": "layers/shared/stubs/gitignore",
+                    "to": ".gitignore"
+                },
                 { "from": "layers/franken-php/Caddyfile", "to": "Caddyfile" },
                 {
                     "from": "layers/franken-php/compose.yaml",
@@ -40,6 +59,11 @@
             "summary": "FrankenPHP in worker mode, run with Docker Compose.",
             "requires-tools": ["docker"],
             "copy": [
+                { "from": "layers/shared/project", "to": "." },
+                {
+                    "from": "layers/shared/stubs/gitignore",
+                    "to": ".gitignore"
+                },
                 {
                     "from": "layers/franken-php-worker/Caddyfile",
                     "to": "Caddyfile"
@@ -76,6 +100,11 @@
             "summary": "nginx with PHP-FPM, run with Docker Compose.",
             "requires-tools": ["docker"],
             "copy": [
+                { "from": "layers/shared/project", "to": "." },
+                {
+                    "from": "layers/shared/stubs/gitignore",
+                    "to": ".gitignore"
+                },
                 { "from": "layers/nginx/compose.yaml", "to": "compose.yaml" },
                 {
                     "from": "layers/nginx/docker/nginx/default.conf",
@@ -92,6 +121,11 @@
             "summary": "RoadRunner, run with Docker Compose.",
             "requires-tools": ["docker"],
             "copy": [
+                { "from": "layers/shared/project", "to": "." },
+                {
+                    "from": "layers/shared/stubs/gitignore",
+                    "to": ".gitignore"
+                },
                 { "from": "layers/road-runner/.rr.yaml", "to": ".rr.yaml" },
                 {
                     "from": "layers/road-runner/compose.yaml",

@@ -49,3 +49,7 @@ indent_size = 2
 [LICENSE*]
 indent_style = unset
 indent_size = unset
+
+# route tables copied from `/proc/net/route`, which the kernel pads with spaces.
+[tests/Fixture/route/*.txt]
+trim_trailing_whitespace = false

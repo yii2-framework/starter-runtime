@@ -19,6 +19,16 @@
 		X-Frame-Options "SAMEORIGIN"
 	}
 
+	# the health check of `compose.yaml`: Caddy answers `/.healthz` with 204 itself, without PHP or the application, and
+	# only to the container, outside the access log; any other client gets the 403 of a hidden path. Caddy answers on
+	# this address once the workers have started.
+	@health {
+		path /.healthz
+		remote_ip 127.0.0.1
+	}
+	log_skip @health
+	respond @health 204
+
 	# refuse hidden files and directories, such as `.htaccess` or `.git`; `/.well-known/` stays reachable.
 	@hidden {
 		path */.*

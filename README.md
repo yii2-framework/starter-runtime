@@ -42,14 +42,20 @@ layers, and a project takes one of them:
 
 - extends the starter, so it is applied after the base application;
 - writes the server configuration and a `compose.yaml` that builds the image and serves the application at
-  `http://localhost:8080`, with the project mounted in the container and PHP running as the owner of the project;
+  `http://127.0.0.1:8080`, published on the loopback address of the host only, with the project mounted in the
+  container;
+- declares a health check that turns the container healthy about a second after the server answers, so
+  `docker compose up --detach --wait` returns once the application can be opened;
+- runs PHP as the owner of the project: `docker/host-user.php`, which Composer runs after every install and update,
+  writes the user and group ids into `.env`, where Compose reads them, and the layer appends `.env` to `.gitignore`;
+- lets the debugger of the starter answer the host: `config/modules/debug-runtime.php` allows loopback and the default
+  gateway of the container network, the address Docker forwards the requests from, and nothing wider;
 - serves the files under `public/`, sends every other request to the application, refuses hidden files and every other
   PHP file, and adds the `X-Content-Type-Options`, `X-Frame-Options` and `Referrer-Policy` headers. Under `road-runner`
   the application answers a refused path with its 404 page, and a hidden file is refused by its extension.
 
 The classic layers, `apache`, `nginx` and `franken-php`, ship no file of the starter: the application keeps running the
-starter's `public/index.php` unchanged, one PHP request per HTTP request, and needs no configuration and no Composer
-package.
+starter's `public/index.php` unchanged, one PHP request per HTTP request, and needs no Composer package.
 
 The worker layers, `franken-php-worker` and `road-runner`, keep the application in memory and answer request after
 request with it, through [`yii2-extensions/psr-bridge`][psr-bridge]. Each one ships its own `public/index.php` over the
@@ -66,21 +72,22 @@ start it:
 composer require yii2-framework/starter-runtime:^0.1@dev
 vendor/bin/scaffold add yii2-framework/starter-runtime --layer=nginx          # shows the plan
 vendor/bin/scaffold add yii2-framework/starter-runtime --layer=nginx --yes    # applies it and writes the files
-docker compose up --detach
+composer update --lock                                                        # writes your ids into .env
+docker compose up --detach --wait
 ```
 
-The application answers at `http://localhost:8080`. Replace `nginx` with `apache` or `franken-php` for another server. A
-worker layer also needs its Composer packages before the start:
+The application answers at `http://127.0.0.1:8080`. Replace `nginx` with `apache` or `franken-php` for another server. A
+worker layer also needs its Composer packages before the start, and the same `composer update` writes `.env`:
 
 ```bash
 vendor/bin/scaffold add yii2-framework/starter-runtime --layer=franken-php-worker --yes    # or road-runner
 composer update
-docker compose up --detach
+docker compose up --detach --wait
 ```
 
 The [installation guide](https://github.com/yii2-framework/starter-runtime/blob/main/docs/installation.md) lists the
-files of each layer, how to change the port, how to work with a worker during development, and how to switch to another
-layer or take it out again.
+files of each layer, the Docker versions the health checks need, how to change the port and the user, how the debugger
+is reached, how to work with a worker during development, and how to switch to another layer or take it out again.
 
 ## Documentation
 

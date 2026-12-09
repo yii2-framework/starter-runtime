@@ -12,8 +12,11 @@ This guide adds one runtime layer of `yii2-framework/starter-runtime` to an appl
 - For `road-runner`, the `sockets` extension in the PHP of the host as well: Composer checks it for
   `yii2-extensions/road-runner`. Without it, add `--ignore-platform-req=ext-sockets` to the Composer commands; the image
   of the layer has the extension.
-- Docker with the Compose plugin (`docker compose`). The first start pulls the base image of the layer and builds the
-  image of the application.
+- Docker Engine `25.0` or later with the Compose plugin (`docker compose`) `2.24.0` or later. The first start pulls the
+  base image of the layer and builds the image of the application. The health checks of the layers probe once a second
+  while the container starts (`start_interval`), which needs both versions: Docker Engine supports the setting from
+  25.0, Compose 2.24.0 is the first release that passes it to Docker, and Compose 2.24.0 to 5.0 refuse to create the
+  containers on an older engine. See [Health checks](#health-checks).
 
 ## 1. Require the package
 
@@ -35,40 +38,98 @@ writes the files of the layer, listed under [Layers](#layers). Every file is wri
 this package updates it on the next Composer run until you edit it; an edited file is skipped and reported by
 `vendor/bin/scaffold status`.
 
-The classic layers, `apache`, `nginx` and `franken-php`, contribute nothing else to `composer.json`, so no
-`composer update` is needed. A worker layer, `franken-php-worker` or `road-runner`, also adds its packages to the
-`require` section and asks for an update; `add` never runs Composer, and the entry script of the layer needs those
-packages, so run the update before you start the application:
+Every layer also appends `@php docker/host-user.php` to the `post-install-cmd` and `post-update-cmd` scripts of
+`composer.json`, after the scripts the project already lists there. The script writes your user and group ids into
+`.env`; see [The user PHP runs as](#the-user-php-runs-as). `add` never runs Composer, so run it once before the first
+start. For a classic layer, `apache`, `nginx` or `franken-php`, the update `add` asks for refreshes `composer.lock` and
+runs the script:
+
+```bash
+composer update --lock
+```
+
+A worker layer, `franken-php-worker` or `road-runner`, also adds its packages to the `require` section; the entry script
+of the layer needs them, so run a full update before you start the application. It runs the script as well:
 
 ```bash
 vendor/bin/scaffold add yii2-framework/starter-runtime --layer=road-runner --yes
 composer update
 ```
 
+A project that writes one of the two scripts as a single string instead of a list keeps it: `add` reports
+`composer.json keeps its own "scripts.post-update-cmd"; the value "yii2-framework/starter-runtime" contributes is not taken.`
+Turn the string into a list and add `@php docker/host-user.php` to it by hand. Another provider that contributes to the
+same scripts adds its entries after these, in the order the providers are added.
+
 ## 3. Start the application
 
 ```bash
 ./yii migrate
-docker compose up --detach
+docker compose up --detach --wait
 ```
 
-The application answers at `http://localhost:8080`. `docker compose down` stops it.
+`--wait` returns once the health check of every container passes, about a second after the server answers, and fails
+when a container stops or turns unhealthy. The application then answers at `http://127.0.0.1:8080`.
+`docker compose down` stops it.
 
 - The project is mounted in the container at `/app`, so a change to a file is served on the next request. Under a worker
   layer that holds for static files and views only; see [Working with a worker layer](#working-with-a-worker-layer).
-- PHP runs as the user and group `1000`, so it can write `runtime/` and `public/assets/`, and the files it creates
-  belong to you. When `id -u` or `id -g` prints another number, write both into a `.env` file next to `compose.yaml`;
-  Compose reads it:
-
-  ```bash
-  printf 'UID=%s\nGID=%s\n' "$(id -u)" "$(id -g)" > .env
-  ```
-
-- `APP_PORT` in the same file, or in the environment, changes the port on the host.
+- The port is published on the loopback address of the host only, `127.0.0.1`: other machines of the network cannot
+  reach the application or its debugger. `APP_PORT` in `.env`, or in the environment, changes the port. To publish it
+  elsewhere, replace the list in `compose.override.yaml` with `ports: !override [...]` (without the tag Compose adds the
+  entries to the list instead), and read [Debugger](#debugger) first.
+- PHP runs as the owner of the project, so it can write `runtime/` and `public/assets/`, and the files it creates there
+  belong to you; see [The user PHP runs as](#the-user-php-runs-as).
 - Keep other changes in `compose.override.yaml`, which Compose merges into `compose.yaml` and no layer ships.
 - `docker compose exec app ./yii <command>` runs a console command inside the container.
 
+## The user PHP runs as
+
+`compose.yaml` runs PHP as `${APP_UID:-1000}:${APP_GID:-1000}`. `docker/host-user.php`, which Composer runs after every
+install and update of the project, writes the user and group ids of whoever runs Composer into `.env` next to
+`compose.yaml`, the file Compose reads these variables from:
+
+```text
+# User and group the containers run as, the owner of the project; docker/host-user.php keeps them current.
+APP_UID=1000
+APP_GID=1000
+```
+
+- It creates `.env` when it is missing. Afterwards it changes only the lines that assign `APP_UID` and `APP_GID`, an
+  `export` prefix, quotes or a comment on the same line included; every other line stays byte for byte, and a file that
+  already holds the right ids is not written again.
+- Where PHP cannot tell the ids, on Windows or without the `posix` extension, it leaves `.env` as it is, says so, and
+  the Composer run goes on: Compose then uses the values `.env` holds, or `1000`.
+- A `.env` it cannot write, or a project directory it cannot create the file in, fails the Composer run with
+  `Cannot update .../.env: make it readable and writable by this user, or its directory when it is missing.`
+- Run it again by hand with `composer run-script post-update-cmd`, or `php docker/host-user.php`.
+- The names are not `UID` and `GID` because shells do not export them, so Compose never saw them and used `1000` on
+  every machine. A value set in the environment of the shell still takes precedence over `.env`.
+- `.env` holds values of this machine, so every layer keeps it out of Git: it appends a `.env` entry, under a comment
+  that names `docker/host-user.php`, to the `.gitignore` of the project, and creates the file when the project has none.
+  The `append` mode adds the entry once, never changes or reorders your lines, and adds nothing when the file already
+  lists `.env`; another provider that appends to `.gitignore`, such as a frontend layer, keeps its lines too, whichever
+  is added first. The application of the starter does not read `.env`.
+
+Docker Desktop (macOS, Windows), rootless Docker and Podman map users in their own way, and none of them was tried with
+these layers.
+
 ## Layers
+
+### Files every layer ships
+
+Every layer copies `layers/shared/project` of this package into the project root and appends
+`layers/shared/stubs/gitignore` to `.gitignore`, so a switch between two layers rewrites these files instead of leaving
+them behind:
+
+| Destination                        | Mode      | Note                                                                                           |
+| ---------------------------------- | --------- | ---------------------------------------------------------------------------------------------- |
+| `.gitignore`                       | `append`  | Adds `.env`; see [The user PHP runs as](#the-user-php-runs-as).                                |
+| `config/modules/debug-runtime.php` | `replace` | Lets the debugger answer the default gateway of the container; see [Debugger](#debugger).      |
+| `docker/host-user.php`             | `replace` | Writes `APP_UID` and `APP_GID` into `.env`; see [The user PHP runs as](#the-user-php-runs-as). |
+
+The `compose.yaml` of every layer runs PHP as `APP_UID:APP_GID`, sets `DEBUG_ROUTE_TABLE` in the PHP container, declares
+a [health check](#health-checks), and maps `APP_PORT` on `127.0.0.1` of the host to the port of the server.
 
 ### `apache`
 
@@ -76,9 +137,9 @@ Apache 2.4 with mod_php, in one container.
 
 | Destination                | Mode      | Note                                                                                                               |
 | -------------------------- | --------- | ------------------------------------------------------------------------------------------------------------------ |
-| `compose.yaml`             | `replace` | Service `app`: builds `docker/apache`, runs as `UID:GID`, maps `APP_PORT` to port 8080 of the container.           |
+| `compose.yaml`             | `replace` | Service `app`: builds `docker/apache` and maps `APP_PORT` to port 8080 of the container.                           |
 | `docker/apache/Dockerfile` | `replace` | `php:8.5-apache` with intl, mod_rewrite, mod_headers and `php.ini-development`; Apache listens on 8080.            |
-| `docker/apache/site.conf`  | `replace` | Virtual host mounted over the default site: document root `/app/public`, `AllowOverride FileInfo`.                 |
+| `docker/apache/site.conf`  | `replace` | Virtual host mounted over the default site: document root `/app/public`, `AllowOverride FileInfo`, health route.   |
 | `public/.htaccess`         | `replace` | Routing, refused paths and headers; see [What the server configuration does](#what-the-server-configuration-does). |
 
 Without Docker, any Apache 2.4 serves the project with `public/` as the document root, `AllowOverride FileInfo` (or
@@ -89,11 +150,11 @@ Apache answers 500 and its error log names the directive it does not know.
 
 nginx and PHP-FPM, in two containers.
 
-| Destination                 | Mode      | Note                                                                                                                                                    |
-| --------------------------- | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `compose.yaml`              | `replace` | Service `app` (PHP-FPM, runs as `UID:GID`) and service `web` (`nginx:stable-alpine`, maps `APP_PORT` to port 80); `web` sees only `public/`, read-only. |
-| `docker/nginx/default.conf` | `replace` | Server block: root `/app/public`, the entry script to `app:9000`, refused paths and headers.                                                            |
-| `docker/php-fpm/Dockerfile` | `replace` | `php:8.5-fpm` with intl and `php.ini-development`.                                                                                                      |
+| Destination                 | Mode      | Note                                                                                                                                                           |
+| --------------------------- | --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `compose.yaml`              | `replace` | Service `app` (PHP-FPM) and service `web` (`nginx:stable-alpine`, maps `APP_PORT` to port 80); `web` sees only `public/`, read-only; both have a health check. |
+| `docker/nginx/default.conf` | `replace` | Server block: root `/app/public`, the entry script to `app:9000`, refused paths, headers and the health route.                                                 |
+| `docker/php-fpm/Dockerfile` | `replace` | `php:8.5-fpm` with intl and `php.ini-development`.                                                                                                             |
 
 Without Docker, include the server block in the nginx configuration, then point `root` at the `public/` directory of the
 project and `fastcgi_pass` at your PHP-FPM. PHP-FPM must find the project under the same path as nginx, because nginx
@@ -104,15 +165,15 @@ sends it the path of the entry script.
 FrankenPHP in classic mode, in one container: the `Caddyfile` declares no worker, so every request runs
 `public/index.php` from the start, as under PHP-FPM.
 
-| Destination                     | Mode      | Note                                                                                                                                  |
-| ------------------------------- | --------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| `Caddyfile`                     | `replace` | `public/` over plain HTTP on port 8080, refused paths, headers and an access log.                                                     |
-| `compose.yaml`                  | `replace` | Service `app`: builds `docker/franken-php`, runs `frankenphp run --config /app/Caddyfile` as `UID:GID`, maps `APP_PORT` to port 8080. |
-| `docker/franken-php/Dockerfile` | `replace` | `dunglas/frankenphp:1-php8.5` with intl and `php.ini-development`.                                                                    |
+| Destination                     | Mode      | Note                                                                                                                     |
+| ------------------------------- | --------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `Caddyfile`                     | `replace` | `public/` over plain HTTP on port 8080, refused paths, headers, the health route and an access log.                      |
+| `compose.yaml`                  | `replace` | Service `app`: builds `docker/franken-php`, runs `frankenphp run --config /app/Caddyfile`, maps `APP_PORT` to port 8080. |
+| `docker/franken-php/Dockerfile` | `replace` | `dunglas/frankenphp:1-php8.5` with intl and `php.ini-development`.                                                       |
 
 Caddy keeps its state under `/tmp/caddy` in the container (`XDG_CONFIG_HOME`, `XDG_DATA_HOME`): the directories the
-image sets belong to root. Its admin endpoint stays at the Caddy default, `localhost:2019` inside the container, where
-the health check of the image reads it; `compose.yaml` does not publish it.
+image sets belong to root. Its admin endpoint stays at the Caddy default, `localhost:2019` inside the container;
+`compose.yaml` does not publish it, and its health check replaces the one of the image, which reads that endpoint.
 
 Without Docker, a FrankenPHP build with the intl extension serves the project with `frankenphp run --config Caddyfile`,
 run from the project root.
@@ -144,13 +205,13 @@ RoadRunner with PHP CLI, in one container: RoadRunner serves the files under `pu
 its workers, PHP processes that run `public/index.php`; each one builds the application once and then answers request
 after request with it. RoadRunner starts one worker per CPU core.
 
-| Destination                     | Mode      | Note                                                                                                                                                                            |
-| ------------------------------- | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `.rr.yaml`                      | `replace` | HTTP on port 8080 with the `headers` and `static` middleware and an access log, workers that run `php public/index.php` over pipes, `max_jobs: 1000`, RPC on `127.0.0.1:6001`.  |
-| `compose.yaml`                  | `replace` | Service `app`: builds `docker/road-runner`, runs `rr serve` as `UID:GID`, maps `APP_PORT` to port 8080.                                                                         |
-| `config/container/runtime.php`  | `replace` | The PSR-17 factories of `httpsoft/http-message` and the RoadRunner worker, created by a closure when the runner asks for it; `config/web.php` merges them into `container`.     |
-| `docker/road-runner/Dockerfile` | `replace` | `php:8.5-cli` with the `rr` binary of `ghcr.io/roadrunner-server/roadrunner:3`, intl, sockets, `php.ini-development`, and `display_errors = stderr`.                            |
-| `public/index.php`              | `replace` | Takes the place of the entry script of the starter: builds `yii2\extensions\psrbridge\http\Application` from `config/web.php` and runs `yii2\extensions\roadrunner\RoadRunner`. |
+| Destination                     | Mode      | Note                                                                                                                                                                                                       |
+| ------------------------------- | --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `.rr.yaml`                      | `replace` | HTTP on port 8080 with the `headers` and `static` middleware and an access log, workers that run `php public/index.php` over pipes, `max_jobs: 1000`, RPC on `127.0.0.1:6001`, status on `127.0.0.1:2114`. |
+| `compose.yaml`                  | `replace` | Service `app`: builds `docker/road-runner`, runs `rr serve`, maps `APP_PORT` to port 8080.                                                                                                                 |
+| `config/container/runtime.php`  | `replace` | The PSR-17 factories of `httpsoft/http-message` and the RoadRunner worker, created by a closure when the runner asks for it; `config/web.php` merges them into `container`.                                |
+| `docker/road-runner/Dockerfile` | `replace` | `php:8.5-cli` with the `rr` binary of `ghcr.io/roadrunner-server/roadrunner:3`, intl, sockets, `php.ini-development`, and `display_errors = stderr`.                                                       |
+| `public/index.php`              | `replace` | Takes the place of the entry script of the starter: builds `yii2\extensions\psrbridge\http\Application` from `config/web.php` and runs `yii2\extensions\roadrunner\RoadRunner`.                            |
 
 `add` writes `yii2-extensions/road-runner` `^0.5` and `httpsoft/http-message` `^1.1` into `require`; Composer installs
 `yii2-extensions/psr-bridge` and the PHP side of RoadRunner with them. The `rr` binary comes from the official
@@ -173,6 +234,7 @@ The classic layers and `franken-php-worker` answer the same way:
 | Any other path, directories included                                | Sent to `public/index.php`; Yii answers, a 404 included.                                          |
 | A hidden file or directory, such as `/.env` or `/assets/.gitignore` | 403. `/.well-known/` is not refused.                                                              |
 | A PHP file other than `/index.php`, such as `public/router.php`     | 403. Under nginx, a path after such a file name, as in `/router.php/x`, goes to the entry script. |
+| `/.healthz`, the path of the health check                           | 204 from the server itself to the container; 403, as any hidden path, to every other client.      |
 
 RoadRunner filters the files it serves by extension only, so `road-runner` answers some of them differently:
 
@@ -196,21 +258,57 @@ Left to you:
   `php.ini-production` and sets `YII_ENV=prod` in the environment of the container; every image passes it to PHP. A
   PHP-FPM outside them passes it only when its pool sets `clear_env = no` or names it with `env[...]`.
 - **Version headers.** `Server` and `X-Powered-By` stay at the defaults of each image.
-- **Debugger.** In a container the requests come from the address of the Docker network gateway, not from `127.0.0.1`,
-  so the debugger of the starter refuses them and logs a warning on each request. Allow the address it logs in a
-  `config/modules/debug.php` file, which `config/web.php` reads in `dev` only:
 
-  ```php
-  <?php
+## Health checks
 
-  declare(strict_types=1);
+Every `compose.yaml` declares a health check, so `docker compose up --detach --wait` returns once the server answers and
+`docker compose ps` shows `healthy`. The probe runs inside the container and never reaches the application:
 
-  return [
-      'debug' => [
-          'allowedIPs' => ['127.0.0.1', '::1', '172.18.0.1'],
-      ],
-  ];
-  ```
+| Layer                                         | Probe                                                                                                                                    |
+| --------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `apache`, `franken-php`, `franken-php-worker` | `http://127.0.0.1:8080/.healthz`, answered with 204 by Apache or Caddy on the port that serves the application.                          |
+| `nginx`                                       | Service `web`: `http://127.0.0.1/.healthz`, answered with 204 by nginx. Service `app`: PHP-FPM accepts a connection on port 9000.        |
+| `road-runner`                                 | `http://127.0.0.1:2114/ready?plugin=http`, the status plugin of RoadRunner: 200 once a worker is ready, also while every worker is busy. |
+
+- A request through `public/index.php` would run the application for every probe: in `dev` the debugger keeps a record
+  of each request and only the last 50, so a probe every ten seconds would push your own requests out of its history.
+- The server answers the route only to the container itself (`127.0.0.1`), before its other rules and outside its access
+  log. Any other client gets the 403 of a hidden path, or under `road-runner`, which has no such route, the 404 of Yii.
+- Under `franken-php-worker` Caddy opens the port once the workers have started, and under `road-runner` the status
+  plugin reports ready once a worker has. Under both, an entry script that fails while it starts stops the container,
+  and `--wait` fails within seconds.
+- The FrankenPHP image ships its own check, which reads the admin endpoint 30 seconds after the start, and the admin
+  endpoint answers before the workers have started; the layers replace it.
+- Timings, the same in every layer: the first probe runs one second after the start and then every second
+  (`start_interval: 1s`) for up to 30 seconds (`start_period`), where failures do not count; afterwards every ten
+  seconds (`interval`), with three failures in a row (`retries`) making the container unhealthy, and three seconds per
+  probe (`timeout`). A server that never answers is reported unhealthy about 50 seconds after the start, and `--wait`
+  fails then.
+- `start_interval` needs Docker Engine 25.0 and Compose 2.24.0; see [Requirements](#requirements).
+
+## Debugger
+
+The debugger of the starter answers only the addresses in `allowedIPs` of the `debug` module, by default `127.0.0.1` and
+`::1`. In a container, a request to the published port comes from the default gateway of the network Compose creates for
+the project, not from `127.0.0.1`, so the debugger would refuse every request from your browser.
+
+`config/modules/debug-runtime.php`, which every layer ships and `config/web.php` reads in `dev` only, sets `allowedIPs`
+to `127.0.0.1`, `::1` and that one gateway address. It reads the address when the configuration loads, from the route
+table that `DEBUG_ROUTE_TABLE` names, `/proc/net/route` in the container:
+
+- A missing, unreadable or unparsable table leaves loopback only; the file never allows a range or a wildcard.
+- Outside the container, where `compose.yaml` does not set `DEBUG_ROUTE_TABLE`, the file adds nothing.
+- Under a worker layer each worker reads the address once, when it starts.
+- Another container on the same network comes from its own address and is refused, and with the port published on
+  `127.0.0.1` no other machine reaches the debugger. With the port published on another address, a request of another
+  machine may also arrive from the gateway, depending on how Docker forwards it on that platform: keep the loopback
+  binding while `YII_ENV` is `dev`.
+
+This file is the only one that may set `allowedIPs`. `config/web.php` merges the `config/modules/*.php` files with
+`array_replace_recursive()`, which replaces the items of a list by their position: a second file that sets `allowedIPs`
+replaces only as many items as it lists, and the merged list mixes both. To allow another address, add it to
+`config/modules/debug-runtime.php`; `vendor/bin/scaffold status` then reports the file as `modified`, and Composer runs
+skip it with `User-modified file skipped: "config/modules/debug-runtime.php".`
 
 ## Working with a worker layer
 
@@ -238,10 +336,10 @@ components again for every request, and keeps `db` and `cache`; the configuratio
   request opens the session only when the application reads it, as under a classic server.
 - **Request state.** Code that keeps data of a visitor in a static property or a container singleton hands it to the
   next request. The bridge guide covers `resetters` and `requestScopedSingletons` for such state.
-- **Debugger.** The debugger of the starter works under both: each request gets its own record, timings and peak memory
-  are those of the request, and the history keeps its 50 records. Under `road-runner` the Request panel shows `$_GET`,
-  `$_POST` and `$_FILES` empty, because RoadRunner does not fill those variables; the request body and the headers in
-  the same panel are right.
+- **Debugger.** The debugger of the starter works under both, reached from the host as described in
+  [Debugger](#debugger): each request gets its own record, timings and peak memory are those of the request, and the
+  history keeps its 50 records. Under `road-runner` the Request panel shows `$_GET`, `$_POST` and `$_FILES` empty,
+  because RoadRunner does not fill those variables; the request body and the headers in the same panel are right.
 - **PHP built-in server.** With a worker layer `public/index.php` runs only under its server: `./yii serve`, or
   `php -S localhost:8080 -t public public/router.php`, stops on the first request with a fatal error. Remove the layer
   to serve the application with the built-in server again.
@@ -255,15 +353,18 @@ docker compose down
 vendor/bin/scaffold remove yii2-framework/starter-runtime --yes
 vendor/bin/scaffold add yii2-framework/starter-runtime --layer=franken-php --yes
 vendor/bin/scaffold prune --force
-docker compose up --detach --build
+docker compose up --detach --build --wait
 ```
 
 - Stop the containers first, while `compose.yaml` still describes them.
-- Every layer ships `compose.yaml`, so the new layer rewrites it. The other files of the old layer become orphans, and
-  `prune --force` deletes the ones you did not edit. Until then nothing serves them: `public/.htaccess` is a hidden file
-  that the other servers refuse, and the new `compose.yaml` does not use the Docker files of the old layer.
-  `franken-php` and `franken-php-worker` share `Caddyfile` and `docker/franken-php/Dockerfile`, and the two worker
-  layers share `config/container/runtime.php` and `public/index.php`: the new layer rewrites them.
+- Every layer ships `compose.yaml`, `config/modules/debug-runtime.php` and `docker/host-user.php`, so the new layer
+  rewrites them, and appends the same `.env` entry to `.gitignore`, which therefore stays as it is. The other files of
+  the old layer become orphans, and `prune --force` deletes the ones you did not edit. Until then nothing serves them:
+  `public/.htaccess` is a hidden file that the other servers refuse, and the new `compose.yaml` does not use the Docker
+  files of the old layer. `franken-php` and `franken-php-worker` share `Caddyfile` and `docker/franken-php/Dockerfile`,
+  and the two worker layers share `config/container/runtime.php` and `public/index.php`: the new layer rewrites them.
+- `remove` names the two scripts it leaves in `composer.json`; the new layer contributes the same ones, so `add` adds
+  nothing to them and they stay listed once. `.env` stays as it is.
 - An edited `compose.yaml` is not rewritten: `add` reports it as user-modified and `vendor/bin/scaffold status` as a
   `conflict`, and the old services would start. Take the new file with
   `vendor/bin/scaffold reapply compose.yaml --force` and move your changes to `compose.override.yaml`.
@@ -293,6 +394,7 @@ When a worker layer comes or goes:
 docker compose down --rmi local
 vendor/bin/scaffold remove yii2-framework/starter-runtime --yes
 vendor/bin/scaffold prune --force
+# delete "@php docker/host-user.php" from scripts.post-install-cmd and scripts.post-update-cmd of composer.json
 composer remove yii2-framework/starter-runtime
 ```
 
@@ -301,6 +403,25 @@ and the layer out of `extra.scaffold.layer`; the files of the layer become orpha
 you did not edit. A worker layer gives `public/index.php` back to the starter and leaves its packages in `require`: take
 them out as in [Switching to another layer](#switching-to-another-layer). The application then runs with the PHP
 built-in server: `php -S localhost:8080 -t public public/router.php`.
+
+Known limitation of `php-forge/scaffold` 0.5.1: `scaffold remove` does not take back the scripts the layer contributed.
+It names them,
+`composer.json still holds "scripts.post-update-cmd", which "yii2-framework/starter-runtime" contributes; review it by hand.`,
+and leaves `@php docker/host-user.php` in `post-install-cmd` and `post-update-cmd`. Delete that entry from both lists of
+`composer.json` by hand after `scaffold remove`. Otherwise, once `prune` has deleted `docker/host-user.php`, every
+`composer install` and `composer update` ends with the code `1` and prints:
+
+```text
+Could not open input file: docker/host-user.php
+Script @php docker/host-user.php handling the post-update-cmd event returned with error code 1
+```
+
+`composer install` names the `post-install-cmd` event instead; where an executable named `docker` is on the `PATH`, the
+first line names the path Composer built from it, such as `/usr/bin/docker/host-user.php`.
+
+`.gitignore` keeps the `.env` entry: `prune` deletes `.gitignore` only when it holds nothing but the lines of the layer,
+and keeps it otherwise (`Kept ".gitignore" (merged); it is yours now and no longer tracked.`). Delete `.env` and its
+entry too, unless you keep other settings in it.
 
 [psr-bridge]: https://github.com/yii2-extensions/psr-bridge
 [road-runner-install]: https://github.com/yii2-extensions/road-runner/blob/main/docs/installation.md

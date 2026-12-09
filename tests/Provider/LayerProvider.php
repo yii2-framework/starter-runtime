@@ -16,6 +16,13 @@ use function str_ends_with;
 final class LayerProvider
 {
     /**
+     * Destinations every layer writes in a mode other than `replace`.
+     */
+    public const array MODES = [
+        '.gitignore' => 'append',
+    ];
+
+    /**
      * @return array<string, array{string, string}>
      */
     public static function entryScripts(): array
@@ -65,6 +72,30 @@ final class LayerProvider
                 'road-runner',
                 $files['road-runner'],
                 $requirements['road-runner'],
+            ],
+        ];
+    }
+
+    /**
+     * Returns `.gitignore` files of a project before and after a layer appends its stub.
+     *
+     * @return array<string, array{string, string}>
+     */
+    public static function gitignores(): array
+    {
+        // the `.gitignore` the installer writes into a new project.
+        $installer = "# composer\n/vendor/\n\n# runtime\n/runtime/*\n!/runtime/.gitignore\n\n"
+            . "# published assets\n/public/assets/*\n!/public/assets/.gitignore\n";
+
+        return [
+            'entry already listed' => [
+                "/vendor/\n.env\n",
+                "/vendor/\n.env\n",
+            ],
+            'file of the installer' => [
+                $installer,
+                $installer
+                . "\n# environment of Docker Compose on this machine, written by docker/host-user.php\n.env\n",
             ],
         ];
     }
@@ -243,19 +274,25 @@ final class LayerProvider
                 'franken-php-worker',
                 $requirements['franken-php-worker'],
                 [
+                    '.gitignore',
                     'Caddyfile',
                     'compose.yaml',
                     'config/container/runtime.php',
+                    'config/modules/debug-runtime.php',
                     'docker/franken-php/Dockerfile',
+                    'docker/host-user.php',
                 ],
             ],
             'road-runner' => [
                 'road-runner',
                 $requirements['road-runner'],
                 [
+                    '.gitignore',
                     '.rr.yaml',
                     'compose.yaml',
                     'config/container/runtime.php',
+                    'config/modules/debug-runtime.php',
+                    'docker/host-user.php',
                     'docker/road-runner/Dockerfile',
                 ],
             ],
@@ -273,19 +310,29 @@ final class LayerProvider
      */
     private static function layerFiles(): array
     {
+        // every layer copies `layers/shared/project` into the project root and appends its stub to `.gitignore`.
+        $shared = [
+            '.gitignore' => 'layers/shared/stubs/gitignore',
+            'config/modules/debug-runtime.php' => 'layers/shared/project/config/modules/debug-runtime.php',
+            'docker/host-user.php' => 'layers/shared/project/docker/host-user.php',
+        ];
+
         return [
             'apache' => [
+                ...$shared,
                 'compose.yaml' => 'layers/apache/compose.yaml',
                 'docker/apache/Dockerfile' => 'layers/apache/docker/apache/Dockerfile',
                 'docker/apache/site.conf' => 'layers/apache/docker/apache/site.conf',
                 'public/.htaccess' => 'layers/apache/public/.htaccess',
             ],
             'franken-php' => [
+                ...$shared,
                 'Caddyfile' => 'layers/franken-php/Caddyfile',
                 'compose.yaml' => 'layers/franken-php/compose.yaml',
                 'docker/franken-php/Dockerfile' => 'layers/franken-php/docker/franken-php/Dockerfile',
             ],
             'franken-php-worker' => [
+                ...$shared,
                 'Caddyfile' => 'layers/franken-php-worker/Caddyfile',
                 'compose.yaml' => 'layers/franken-php-worker/compose.yaml',
                 'config/container/runtime.php' => 'layers/franken-php-worker/config/container/runtime.php',
@@ -293,11 +340,13 @@ final class LayerProvider
                 'public/index.php' => 'layers/franken-php-worker/public/index.php',
             ],
             'nginx' => [
+                ...$shared,
                 'compose.yaml' => 'layers/nginx/compose.yaml',
                 'docker/nginx/default.conf' => 'layers/nginx/docker/nginx/default.conf',
                 'docker/php-fpm/Dockerfile' => 'layers/nginx/docker/php-fpm/Dockerfile',
             ],
             'road-runner' => [
+                ...$shared,
                 '.rr.yaml' => 'layers/road-runner/.rr.yaml',
                 'compose.yaml' => 'layers/road-runner/compose.yaml',
                 'config/container/runtime.php' => 'layers/road-runner/config/container/runtime.php',

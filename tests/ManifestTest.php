@@ -10,6 +10,7 @@ use yii2\framework\starter\runtime\tests\Provider\LayerProvider;
 use yii2\framework\starter\runtime\tests\Support\{FileTree, Json};
 
 use function array_keys;
+use function array_unique;
 use function array_values;
 use function dirname;
 use function escapeshellarg;
@@ -22,7 +23,8 @@ use const PHP_BINARY;
 
 /**
  * Tests for what `scaffold.json` and `composer.json` of the package declare beyond the files of each layer: the data
- * the installer reads, the files the package distributes, and the syntax of the PHP files the layers ship.
+ * the installer reads, the Composer scripts every layer contributes, the files the package distributes, and the syntax
+ * of the PHP files the layers ship.
  *
  * {@see LayerProvider} for test case data providers.
  */
@@ -94,6 +96,9 @@ final class ManifestTest extends TestCase
             $shipped[] = "layers/{$file}";
         }
 
+        // every layer copies the files of `layers/shared`.
+        $sources = array_values(array_unique($sources));
+
         sort($sources);
 
         self::assertSame(
@@ -128,15 +133,68 @@ final class ManifestTest extends TestCase
         );
     }
 
-    public function testManifestShipsFilesOnlyThroughLayers(): void
+    public function testManifestAppendsTheGitignoreStubInEveryLayer(): void
     {
         $manifest = Json::decodeFile(dirname(__DIR__) . '/scaffold.json');
         $layers = Json::find($manifest, 'layers');
 
         self::assertSame(
-            ['layers'],
+            ['.gitignore' => 'append'],
+            Json::find($manifest, 'modes'),
+            "'.gitignore' must be appended to in every layer.",
+        );
+
+        foreach (is_array($layers) ? $layers : [] as $name => $layer) {
+            $copy = is_array($layer) ? Json::find($layer, 'copy') : null;
+
+            self::assertContains(
+                ['from' => 'layers/shared/stubs/gitignore', 'to' => '.gitignore'],
+                is_array($copy) ? $copy : [],
+                "Layer '{$name}' must copy the stub to '.gitignore'.",
+            );
+            // an entry of a layer replaces the entry of the manifest for the same destination.
+            self::assertNull(
+                is_array($layer) ? Json::find($layer, 'modes', '.gitignore') : null,
+                "Layer '{$name}' must not name a mode for '.gitignore'.",
+            );
+        }
+    }
+
+    public function testManifestRunsTheHostUserScriptAfterEveryInstallAndUpdate(): void
+    {
+        $manifest = Json::decodeFile(dirname(__DIR__) . '/scaffold.json');
+        $layers = Json::find($manifest, 'layers');
+
+        self::assertSame(
+            [
+                'scripts' => [
+                    'post-install-cmd' => ['@php docker/host-user.php'],
+                    'post-update-cmd' => ['@php docker/host-user.php'],
+                ],
+            ],
+            Json::find($manifest, 'composer'),
+            'Every layer must contribute the script to both events.',
+        );
+
+        foreach (is_array($layers) ? $layers : [] as $name => $layer) {
+            // a section of a layer replaces the section of the manifest with the same name.
+            self::assertNull(
+                is_array($layer) ? Json::find($layer, 'composer', 'scripts') : null,
+                "Layer '{$name}' must not replace the scripts of the manifest.",
+            );
+        }
+    }
+
+    public function testManifestShipsFilesOnlyThroughLayers(): void
+    {
+        $manifest = Json::decodeFile(dirname(__DIR__) . '/scaffold.json');
+        $layers = Json::find($manifest, 'layers');
+
+        // a `copy` of the manifest itself would let a project take the package without selecting a layer.
+        self::assertSame(
+            ['composer', 'modes', 'layers'],
             array_keys($manifest),
-            "Manifest must hold only 'layers'.",
+            "Manifest must hold only 'composer', 'modes' and 'layers'.",
         );
         self::assertSame(
             ['apache', 'franken-php', 'franken-php-worker', 'nginx', 'road-runner'],
