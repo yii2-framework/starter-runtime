@@ -21,7 +21,7 @@
 
 <p align="center">
     <strong>Runtime layers for applications built from <code>yii2-framework/starter</code></strong><br>
-    <em>Pick one layer: Apache, nginx with PHP-FPM or FrankenPHP in classic mode, each started with Docker Compose</em>
+    <em>Pick one layer: Apache, nginx with PHP-FPM, FrankenPHP in classic or worker mode, or RoadRunner, each started with Docker Compose</em>
 </p>
 
 ## How it works
@@ -30,23 +30,32 @@ This package is a [`php-forge/scaffold`][scaffold] provider for the runtime of a
 [`yii2-framework/starter`][starter]: the server that answers the HTTP requests. It ships its files only through named
 layers, and a project takes one of them:
 
-| Layer         | What it ships                                        | Needs    |
-| ------------- | ---------------------------------------------------- | -------- |
-| `apache`      | Apache with mod_php, run with Docker Compose.        | `docker` |
-| `nginx`       | nginx with PHP-FPM, run with Docker Compose.         | `docker` |
-| `franken-php` | FrankenPHP in classic mode, run with Docker Compose. | `docker` |
+| Layer                | What it ships                                        | Needs    |
+| -------------------- | ---------------------------------------------------- | -------- |
+| `apache`             | Apache with mod_php, run with Docker Compose.        | `docker` |
+| `nginx`              | nginx with PHP-FPM, run with Docker Compose.         | `docker` |
+| `franken-php`        | FrankenPHP in classic mode, run with Docker Compose. | `docker` |
+| `franken-php-worker` | FrankenPHP in worker mode, run with Docker Compose.  | `docker` |
+| `road-runner`        | RoadRunner, run with Docker Compose.                 | `docker` |
 
 `scaffold.json` declares everything a layer brings, so nothing about it is written anywhere else. Every layer:
 
-- extends the starter, so it is applied after the base application. It ships no file of the starter: the application
-  keeps running the starter's `public/index.php` unchanged, one PHP request per HTTP request, and needs no configuration
-  and no Composer package;
+- extends the starter, so it is applied after the base application;
 - writes the server configuration and a `compose.yaml` that builds the image and serves the application at
   `http://localhost:8080`, with the project mounted in the container and PHP running as the owner of the project;
-- serves the files under `public/`, sends every other request to `public/index.php`, refuses hidden files and every
-  other PHP file, and adds the `X-Content-Type-Options`, `X-Frame-Options` and `Referrer-Policy` headers.
+- serves the files under `public/`, sends every other request to the application, refuses hidden files and every other
+  PHP file, and adds the `X-Content-Type-Options`, `X-Frame-Options` and `Referrer-Policy` headers. Under `road-runner`
+  the application answers a refused path with its 404 page, and a hidden file is refused by its extension.
 
-The worker runtimes, FrankenPHP in worker mode and RoadRunner, are planned as two more layers of this package.
+The classic layers, `apache`, `nginx` and `franken-php`, ship no file of the starter: the application keeps running the
+starter's `public/index.php` unchanged, one PHP request per HTTP request, and needs no configuration and no Composer
+package.
+
+The worker layers, `franken-php-worker` and `road-runner`, keep the application in memory and answer request after
+request with it, through [`yii2-extensions/psr-bridge`][psr-bridge]. Each one ships its own `public/index.php` over the
+starter's, binds the PSR-17 factories in `config/container/runtime.php`, an extension point of the starter, and adds its
+runtime package and `httpsoft/http-message` to the `require` section of the project, so `composer update` follows the
+`add`.
 
 ## Quick start
 
@@ -60,9 +69,18 @@ vendor/bin/scaffold add yii2-framework/starter-runtime --layer=nginx --yes    # 
 docker compose up --detach
 ```
 
-The application answers at `http://localhost:8080`. Replace `nginx` with `apache` or `franken-php` for another server.
+The application answers at `http://localhost:8080`. Replace `nginx` with `apache` or `franken-php` for another server. A
+worker layer also needs its Composer packages before the start:
+
+```bash
+vendor/bin/scaffold add yii2-framework/starter-runtime --layer=franken-php-worker --yes    # or road-runner
+composer update
+docker compose up --detach
+```
+
 The [installation guide](https://github.com/yii2-framework/starter-runtime/blob/main/docs/installation.md) lists the
-files of each layer, how to change the port, and how to switch to another layer or take it out again.
+files of each layer, how to change the port, how to work with a worker during development, and how to switch to another
+layer or take it out again.
 
 ## Documentation
 
@@ -114,5 +132,6 @@ The hosted documentation covers Yii 22.0. If it does not match the installed rev
 
 [![License](https://img.shields.io/badge/License-BSD--3--Clause-brightgreen.svg?style=for-the-badge&logo=opensourceinitiative&logoColor=white&labelColor=555555)](LICENSE)
 
+[psr-bridge]: https://github.com/yii2-extensions/psr-bridge
 [scaffold]: https://github.com/php-forge/scaffold
 [starter]: https://github.com/yii2-framework/starter

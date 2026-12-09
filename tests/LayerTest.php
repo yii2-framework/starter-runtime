@@ -12,6 +12,7 @@ use yii2\framework\starter\runtime\tests\Support\{Json, ScaffoldProject};
 use function array_keys;
 use function dirname;
 use function file_get_contents;
+use function implode;
 use function ksort;
 use function sort;
 
@@ -24,6 +25,64 @@ use function sort;
  */
 final class LayerTest extends TestCase
 {
+    #[DataProviderExternal(LayerProvider::class, 'entryScripts')]
+    public function testAddKeepsAnEditedEntryScriptUntilItIsReapplied(string $layer, string $entryScript): void
+    {
+        $project = ScaffoldProject::create("edited-entry-{$layer}");
+
+        $edited = $project->read('public/index.php') . "\n// edited by the project\n";
+
+        $project->write('public/index.php', $edited);
+
+        $result = $project->run('add', ScaffoldProject::PACKAGE, "--layer={$layer}", '--yes');
+
+        self::assertSame(
+            0,
+            $result->exitCode,
+            'Add must succeed.',
+        );
+        self::assertStringContainsString(
+            'User-modified file skipped: "public/index.php".',
+            $result->errorOutput,
+            'Skipped entry script must be reported.',
+        );
+        self::assertSame(
+            $edited,
+            $project->read('public/index.php'),
+            'Edited entry script must be kept.',
+        );
+        self::assertSame(
+            [
+                'provider' => ScaffoldProject::STARTER,
+                'mode' => 'replace',
+                'status' => 'conflict',
+                'next-provider' => ScaffoldProject::PACKAGE,
+            ],
+            $project->files()['public/index.php'] ?? null,
+            "Entry script must be a 'conflict' the layer takes over.",
+        );
+        self::assertSame(
+            1,
+            $project->run('status', '--exit-code')->exitCode,
+            'Status must report the conflict.',
+        );
+        self::assertSame(
+            0,
+            $project->run('reapply', 'public/index.php', '--force')->exitCode,
+            'Reapply must succeed.',
+        );
+        self::assertSame(
+            file_get_contents(dirname(__DIR__) . "/{$entryScript}"),
+            $project->read('public/index.php'),
+            "Entry script must hold '{$entryScript}'.",
+        );
+        self::assertSame(
+            0,
+            $project->run('status', '--exit-code')->exitCode,
+            'Project must have no drift left.',
+        );
+    }
+
     public function testAddRejectsAnUnknownLayer(): void
     {
         $project = ScaffoldProject::create('unknown-layer');
@@ -37,7 +96,8 @@ final class LayerTest extends TestCase
             "Exit code must be '1'.",
         );
         self::assertStringContainsString(
-            'The provider has no layer "tomcat". Available layers: apache, franken-php, nginx.',
+            'The provider has no layer "tomcat". Available layers: apache, franken-php, franken-php-worker, nginx, '
+            . 'road-runner.',
             $result->errorOutput,
             'Error must list the layers.',
         );
@@ -50,9 +110,10 @@ final class LayerTest extends TestCase
 
     /**
      * @param array<string, string> $files
+     * @param array<string, string> $requirements
      */
     #[DataProviderExternal(LayerProvider::class, 'files')]
-    public function testAddWritesTheFilesOfTheLayer(string $layer, array $files): void
+    public function testAddWritesTheFilesOfTheLayer(string $layer, array $files, array $requirements): void
     {
         $project = ScaffoldProject::create("add-{$layer}");
 
@@ -110,10 +171,90 @@ final class LayerTest extends TestCase
             Json::find($project->composerJson(), 'extra', 'scaffold'),
             'Selection must be recorded.',
         );
-        self::assertArrayNotHasKey(
-            'require',
-            $project->composerJson(),
-            'Layer must contribute no requirement.',
+        self::assertSame(
+            $requirements,
+            Json::find($project->composerJson(), 'require') ?? [],
+            'Requirements must be the documented ones.',
+        );
+    }
+
+    /**
+     * @param array<string, string> $requirements
+     * @param list<string> $orphans
+     */
+    #[DataProviderExternal(LayerProvider::class, 'workerLayers')]
+    public function testRemovingAWorkerLayerRestoresTheEntryScriptAndKeepsTheRequirements(
+        string $layer,
+        array $requirements,
+        array $orphans,
+    ): void {
+        $project = ScaffoldProject::create("remove-{$layer}");
+
+        $added = $project->run('add', ScaffoldProject::PACKAGE, "--layer={$layer}", '--yes');
+
+        self::assertSame(
+            0,
+            $added->exitCode,
+            'Add must succeed.',
+        );
+        self::assertStringContainsString(
+            'composer.json requires new packages (' . implode(', ', array_keys($requirements))
+            . '); run "composer update" to install them.',
+            $added->output,
+            'Add must ask for a Composer update.',
+        );
+
+        $removed = $project->run('remove', ScaffoldProject::PACKAGE, '--yes');
+
+        self::assertSame(
+            0,
+            $removed->exitCode,
+            'Remove must succeed.',
+        );
+
+        foreach (array_keys($requirements) as $package) {
+            self::assertStringContainsString(
+                "composer.json still holds \"require.{$package}\", which \"" . ScaffoldProject::PACKAGE
+                . '" contributes; review it by hand.',
+                $removed->output,
+                "Remove must name '{$package}'.",
+            );
+        }
+
+        self::assertSame(
+            $requirements,
+            Json::find($project->composerJson(), 'require'),
+            'Requirements must stay in composer.json.',
+        );
+        self::assertSame(
+            ScaffoldProject::starterFile('public/index.php'),
+            $project->read('public/index.php'),
+            'Entry script must be the one of the starter again.',
+        );
+        self::assertSame(
+            ScaffoldProject::STARTER,
+            Json::find($project->files(), 'public/index.php', 'provider'),
+            'Starter must own the entry script again.',
+        );
+
+        $found = array_keys($project->filesWhere('status', 'orphan'));
+
+        sort($found);
+
+        self::assertSame(
+            $orphans,
+            $found,
+            'Orphans must be the other files of the layer.',
+        );
+        self::assertSame(
+            0,
+            $project->run('prune', '--force')->exitCode,
+            'Prune must succeed.',
+        );
+        self::assertSame(
+            0,
+            $project->run('status', '--exit-code')->exitCode,
+            'Project must have no drift left.',
         );
     }
 
@@ -181,6 +322,14 @@ final class LayerTest extends TestCase
                 "'{$destination}' must hold '{$source}'.",
             );
         }
+
+        if (!isset($files['public/index.php'])) {
+            self::assertSame(
+                ScaffoldProject::starterFile('public/index.php'),
+                $project->read('public/index.php'),
+                "Entry script must be the one of the starter when '{$to}' ships none.",
+            );
+        }
     }
 
     public function testSyncStopsWhenNoLayerIsSelected(): void
@@ -213,7 +362,8 @@ final class LayerTest extends TestCase
             "Exit code must be '1'.",
         );
         self::assertStringContainsString(
-            'The provider ships its files through layers; select one of: apache, franken-php, nginx.',
+            'The provider ships its files through layers; select one of: apache, franken-php, franken-php-worker, '
+            . 'nginx, road-runner.',
             $result->errorOutput,
             'Error must list the layers.',
         );

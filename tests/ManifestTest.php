@@ -12,17 +12,52 @@ use yii2\framework\starter\runtime\tests\Support\{FileTree, Json};
 use function array_keys;
 use function array_values;
 use function dirname;
+use function escapeshellarg;
+use function exec;
+use function implode;
 use function is_array;
 use function sort;
 
+use const PHP_BINARY;
+
 /**
  * Tests for what `scaffold.json` and `composer.json` of the package declare beyond the files of each layer: the data
- * the installer reads, and the files the package distributes.
+ * the installer reads, the files the package distributes, and the syntax of the PHP files the layers ship.
  *
  * {@see LayerProvider} for test case data providers.
  */
 final class ManifestTest extends TestCase
 {
+    public function testComposerJsonDevelopsAgainstThePackagesTheLayersRequire(): void
+    {
+        $composer = Json::decodeFile(dirname(__DIR__) . '/composer.json');
+        $layers = Json::find(Json::decodeFile(dirname(__DIR__) . '/scaffold.json'), 'layers');
+
+        $contributed = [];
+
+        foreach (is_array($layers) ? $layers : [] as $layer) {
+            $require = is_array($layer) ? Json::find($layer, 'composer', 'require') : null;
+
+            foreach (is_array($require) ? $require : [] as $package => $constraint) {
+                $contributed[$package] = $constraint;
+            }
+        }
+
+        self::assertNotSame(
+            [],
+            $contributed,
+            'Layers must contribute requirements.',
+        );
+
+        foreach ($contributed as $package => $constraint) {
+            self::assertSame(
+                $constraint,
+                Json::find($composer, 'require-dev', (string) $package),
+                "Development requirement '{$package}' must match the layers.",
+            );
+        }
+    }
+
     public function testComposerJsonNamesTheManifestAndRequiresOnlyWhatEveryLayerNeeds(): void
     {
         $composer = Json::decodeFile(dirname(__DIR__) . '/composer.json');
@@ -104,9 +139,26 @@ final class ManifestTest extends TestCase
             "Manifest must hold only 'layers'.",
         );
         self::assertSame(
-            ['apache', 'franken-php', 'nginx'],
+            ['apache', 'franken-php', 'franken-php-worker', 'nginx', 'road-runner'],
             is_array($layers) ? array_keys($layers) : null,
             'Layers must be the documented ones.',
+        );
+    }
+
+    #[DataProviderExternal(LayerProvider::class, 'phpFiles')]
+    public function testPhpFileOfALayerHasValidSyntax(string $file): void
+    {
+        $output = [];
+        $exitCode = -1;
+
+        $command = escapeshellarg(PHP_BINARY) . ' -l ' . escapeshellarg(dirname(__DIR__) . "/{$file}") . ' 2>&1';
+
+        exec($command, $output, $exitCode);
+
+        self::assertSame(
+            0,
+            $exitCode,
+            'Syntax must be valid: ' . implode(' ', $output),
         );
     }
 }

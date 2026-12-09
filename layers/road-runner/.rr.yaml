@@ -1,0 +1,39 @@
+---
+# RoadRunner configuration of the `road-runner` layer of yii2-framework/starter-runtime: RoadRunner serves `public/` over
+# plain HTTP on port 8080 and passes every other request to the workers, which run `public/index.php`: each one boots
+# the application once and then answers request after request.
+#
+# `rr serve` reads it from the project root; `compose.yaml` runs the same command in the container.
+version: "3"
+
+# `rr reset` (restarts the workers) and `rr workers` reach the server here, from the same machine only.
+rpc:
+  listen: tcp://127.0.0.1:6001
+
+server:
+  command: php public/index.php
+  relay: pipes
+
+http:
+  address: 0.0.0.0:8080
+  access_logs: true
+  # `headers` comes first, so its headers reach every answer, the files `static` serves included.
+  middleware: [headers, static]
+  headers:
+    response:
+      Referrer-Policy: strict-origin-when-cross-origin
+      X-Content-Type-Options: nosniff
+      X-Frame-Options: SAMEORIGIN
+  # serve a file of `public/` that exists, unless its extension is in `forbid` (written in lower case, the case
+  # RoadRunner compares in); every other request, a file without an extension included, goes to the workers, so a
+  # forbidden file is never sent and Yii answers 404. A hidden file is refused only through its extension.
+  static:
+    dir: public
+    forbid: [.ds_store, .env, .gitignore, .htaccess, .php]
+  # one worker per CPU core; each one is replaced after 1000 requests, the request limit of the FrankenPHP runner.
+  pool:
+    max_jobs: 1000
+
+logs:
+  mode: development
+  level: info

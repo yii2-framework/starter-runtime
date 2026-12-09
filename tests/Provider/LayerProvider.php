@@ -5,6 +5,10 @@ declare(strict_types=1);
 namespace yii2\framework\starter\runtime\tests\Provider;
 
 use yii2\framework\starter\runtime\tests\{LayerTest, ManifestTest};
+use yii2\framework\starter\runtime\tests\Support\FileTree;
+
+use function dirname;
+use function str_ends_with;
 
 /**
  * Data provider for {@see LayerTest} and {@see ManifestTest} test cases.
@@ -12,24 +16,55 @@ use yii2\framework\starter\runtime\tests\{LayerTest, ManifestTest};
 final class LayerProvider
 {
     /**
-     * @return array<string, array{string, array<string, string>}>
+     * @return array<string, array{string, string}>
+     */
+    public static function entryScripts(): array
+    {
+        return [
+            'franken-php-worker' => [
+                'franken-php-worker',
+                'layers/franken-php-worker/public/index.php',
+            ],
+            'road-runner' => [
+                'road-runner',
+                'layers/road-runner/public/index.php',
+            ],
+        ];
+    }
+
+    /**
+     * @return array<string, array{string, array<string, string>, array<string, string>}>
      */
     public static function files(): array
     {
         $files = self::layerFiles();
+        $requirements = self::requirements();
 
         return [
             'apache' => [
                 'apache',
                 $files['apache'],
+                [],
             ],
             'franken-php' => [
                 'franken-php',
                 $files['franken-php'],
+                [],
+            ],
+            'franken-php-worker' => [
+                'franken-php-worker',
+                $files['franken-php-worker'],
+                $requirements['franken-php-worker'],
             ],
             'nginx' => [
                 'nginx',
                 $files['nginx'],
+                [],
+            ],
+            'road-runner' => [
+                'road-runner',
+                $files['road-runner'],
+                $requirements['road-runner'],
             ],
         ];
     }
@@ -50,12 +85,40 @@ final class LayerProvider
                 'FrankenPHP in classic mode, run with Docker Compose.',
                 ['docker'],
             ],
+            'franken-php-worker' => [
+                'franken-php-worker',
+                'FrankenPHP in worker mode, run with Docker Compose.',
+                ['docker'],
+            ],
             'nginx' => [
                 'nginx',
                 'nginx with PHP-FPM, run with Docker Compose.',
                 ['docker'],
             ],
+            'road-runner' => [
+                'road-runner',
+                'RoadRunner, run with Docker Compose.',
+                ['docker'],
+            ],
         ];
+    }
+
+    /**
+     * Returns every PHP file under `layers/`, relative to the repository root.
+     *
+     * @return array<string, array{string}>
+     */
+    public static function phpFiles(): array
+    {
+        $files = [];
+
+        foreach (FileTree::files(dirname(__DIR__, 2) . '/layers') as $file) {
+            if (str_ends_with($file, '.php')) {
+                $files[$file] = ["layers/{$file}"];
+            }
+        }
+
+        return $files;
     }
 
     /**
@@ -86,6 +149,12 @@ final class LayerProvider
                 $apache,
                 $files['franken-php'],
             ],
+            'apache to franken-php-worker' => [
+                'apache',
+                'franken-php-worker',
+                $apache,
+                $files['franken-php-worker'],
+            ],
             'apache to nginx' => [
                 'apache',
                 'nginx',
@@ -98,11 +167,29 @@ final class LayerProvider
                 $frankenPhp,
                 $files['apache'],
             ],
+            'franken-php to franken-php-worker' => [
+                'franken-php',
+                'franken-php-worker',
+                [],
+                $files['franken-php-worker'],
+            ],
             'franken-php to nginx' => [
                 'franken-php',
                 'nginx',
                 $frankenPhp,
                 $files['nginx'],
+            ],
+            'franken-php-worker to franken-php' => [
+                'franken-php-worker',
+                'franken-php',
+                ['config/container/runtime.php'],
+                $files['franken-php'],
+            ],
+            'franken-php-worker to road-runner' => [
+                'franken-php-worker',
+                'road-runner',
+                $frankenPhp,
+                $files['road-runner'],
             ],
             'nginx to apache' => [
                 'nginx',
@@ -116,6 +203,62 @@ final class LayerProvider
                 $nginx,
                 $files['franken-php'],
             ],
+            'nginx to road-runner' => [
+                'nginx',
+                'road-runner',
+                $nginx,
+                $files['road-runner'],
+            ],
+            'road-runner to franken-php-worker' => [
+                'road-runner',
+                'franken-php-worker',
+                [
+                    '.rr.yaml',
+                    'docker/road-runner/Dockerfile',
+                ],
+                $files['franken-php-worker'],
+            ],
+            'road-runner to nginx' => [
+                'road-runner',
+                'nginx',
+                [
+                    '.rr.yaml',
+                    'config/container/runtime.php',
+                    'docker/road-runner/Dockerfile',
+                ],
+                $files['nginx'],
+            ],
+        ];
+    }
+
+    /**
+     * @return array<string, array{string, array<string, string>, list<string>}>
+     */
+    public static function workerLayers(): array
+    {
+        $requirements = self::requirements();
+
+        return [
+            'franken-php-worker' => [
+                'franken-php-worker',
+                $requirements['franken-php-worker'],
+                [
+                    'Caddyfile',
+                    'compose.yaml',
+                    'config/container/runtime.php',
+                    'docker/franken-php/Dockerfile',
+                ],
+            ],
+            'road-runner' => [
+                'road-runner',
+                $requirements['road-runner'],
+                [
+                    '.rr.yaml',
+                    'compose.yaml',
+                    'config/container/runtime.php',
+                    'docker/road-runner/Dockerfile',
+                ],
+            ],
         ];
     }
 
@@ -123,7 +266,9 @@ final class LayerProvider
      * @return array{
      *     apache: array<string, string>,
      *     franken-php: array<string, string>,
+     *     franken-php-worker: array<string, string>,
      *     nginx: array<string, string>,
+     *     road-runner: array<string, string>,
      * }
      */
     private static function layerFiles(): array
@@ -140,10 +285,44 @@ final class LayerProvider
                 'compose.yaml' => 'layers/franken-php/compose.yaml',
                 'docker/franken-php/Dockerfile' => 'layers/franken-php/docker/franken-php/Dockerfile',
             ],
+            'franken-php-worker' => [
+                'Caddyfile' => 'layers/franken-php-worker/Caddyfile',
+                'compose.yaml' => 'layers/franken-php-worker/compose.yaml',
+                'config/container/runtime.php' => 'layers/franken-php-worker/config/container/runtime.php',
+                'docker/franken-php/Dockerfile' => 'layers/franken-php-worker/docker/franken-php/Dockerfile',
+                'public/index.php' => 'layers/franken-php-worker/public/index.php',
+            ],
             'nginx' => [
                 'compose.yaml' => 'layers/nginx/compose.yaml',
                 'docker/nginx/default.conf' => 'layers/nginx/docker/nginx/default.conf',
                 'docker/php-fpm/Dockerfile' => 'layers/nginx/docker/php-fpm/Dockerfile',
+            ],
+            'road-runner' => [
+                '.rr.yaml' => 'layers/road-runner/.rr.yaml',
+                'compose.yaml' => 'layers/road-runner/compose.yaml',
+                'config/container/runtime.php' => 'layers/road-runner/config/container/runtime.php',
+                'docker/road-runner/Dockerfile' => 'layers/road-runner/docker/road-runner/Dockerfile',
+                'public/index.php' => 'layers/road-runner/public/index.php',
+            ],
+        ];
+    }
+
+    /**
+     * @return array{
+     *     franken-php-worker: array<string, string>,
+     *     road-runner: array<string, string>,
+     * }
+     */
+    private static function requirements(): array
+    {
+        return [
+            'franken-php-worker' => [
+                'httpsoft/http-message' => '^1.1',
+                'yii2-extensions/franken-php' => '^0.5',
+            ],
+            'road-runner' => [
+                'httpsoft/http-message' => '^1.1',
+                'yii2-extensions/road-runner' => '^0.5',
             ],
         ];
     }

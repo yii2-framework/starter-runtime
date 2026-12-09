@@ -1,0 +1,22 @@
+---
+# Docker Compose file of the `franken-php-worker` layer: FrankenPHP in worker mode serves the application at
+# http://localhost:8080, configured by the `Caddyfile` of the project.
+#
+# Start it with `docker compose up --detach` and stop it with `docker compose down`. The workers keep the application
+# in memory, so a changed PHP file is served after `docker compose restart app`. Keep your changes in
+# `compose.override.yaml`, which Compose merges into this file and no layer ships. `APP_PORT` changes the port on the
+# host; `UID` and `GID` must match the owner of the project, so PHP can write `runtime/` and `public/assets/`.
+services:
+  app:
+    build: docker/franken-php
+    command: ["frankenphp", "run", "--config", "/app/Caddyfile"]
+    environment:
+      # Caddy keeps its state below these directories; the ones the image sets belong to root.
+      XDG_CONFIG_HOME: /tmp/caddy/config
+      XDG_DATA_HOME: /tmp/caddy/data
+    user: "${UID:-1000}:${GID:-1000}"
+    ports:
+      - "${APP_PORT:-8080}:8080"
+    volumes:
+      - ./:/app
+    working_dir: /app

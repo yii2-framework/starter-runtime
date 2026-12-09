@@ -11,6 +11,7 @@ return static function (RectorConfig $rectorConfig): void {
 
     $rectorConfig->paths(
         [
+            __DIR__ . '/layers',
             __DIR__ . '/tests',
         ],
     );

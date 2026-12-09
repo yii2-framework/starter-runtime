@@ -7,6 +7,7 @@ parameters:
     phpVersion: 80300
 
     paths:
+        - layers
         - tests
 
     tmpDir: %currentWorkingDirectory%/runtime
@@ -20,3 +21,9 @@ parameters:
     reportAnyTypeWideningInVarTag: true
     reportPossiblyNonexistentConstantArrayOffset: true
     reportPossiblyNonexistentGeneralArrayOffset: true
+
+    ignoreErrors:
+        # an entry script requires `vendor/autoload.php` and `config/web.php` of the project it is copied to.
+        -
+            identifier: require.fileNotFound
+            path: layers/*/public/index.php
