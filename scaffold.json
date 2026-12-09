@@ -36,6 +36,42 @@
             ],
             "extends": ["yii2-framework/starter"]
         },
+        "franken-php-worker": {
+            "summary": "FrankenPHP in worker mode, run with Docker Compose.",
+            "requires-tools": ["docker"],
+            "copy": [
+                {
+                    "from": "layers/franken-php-worker/Caddyfile",
+                    "to": "Caddyfile"
+                },
+                {
+                    "from": "layers/franken-php-worker/compose.yaml",
+                    "to": "compose.yaml"
+                },
+                {
+                    "from": "layers/franken-php-worker/config/container/runtime.php",
+                    "to": "config/container/runtime.php"
+                },
+                {
+                    "from": "layers/franken-php-worker/docker/franken-php/Dockerfile",
+                    "to": "docker/franken-php/Dockerfile"
+                },
+                {
+                    "from": "layers/franken-php-worker/public/index.php",
+                    "to": "public/index.php"
+                }
+            ],
+            "extends": ["yii2-framework/starter"],
+            "modes": {
+                "public/index.php": "replace"
+            },
+            "composer": {
+                "require": {
+                    "httpsoft/http-message": "^1.1",
+                    "yii2-extensions/franken-php": "^0.5"
+                }
+            }
+        },
         "nginx": {
             "summary": "nginx with PHP-FPM, run with Docker Compose.",
             "requires-tools": ["docker"],
@@ -51,6 +87,39 @@
                 }
             ],
             "extends": ["yii2-framework/starter"]
+        },
+        "road-runner": {
+            "summary": "RoadRunner, run with Docker Compose.",
+            "requires-tools": ["docker"],
+            "copy": [
+                { "from": "layers/road-runner/.rr.yaml", "to": ".rr.yaml" },
+                {
+                    "from": "layers/road-runner/compose.yaml",
+                    "to": "compose.yaml"
+                },
+                {
+                    "from": "layers/road-runner/config/container/runtime.php",
+                    "to": "config/container/runtime.php"
+                },
+                {
+                    "from": "layers/road-runner/docker/road-runner/Dockerfile",
+                    "to": "docker/road-runner/Dockerfile"
+                },
+                {
+                    "from": "layers/road-runner/public/index.php",
+                    "to": "public/index.php"
+                }
+            ],
+            "extends": ["yii2-framework/starter"],
+            "modes": {
+                "public/index.php": "replace"
+            },
+            "composer": {
+                "require": {
+                    "httpsoft/http-message": "^1.1",
+                    "yii2-extensions/road-runner": "^0.5"
+                }
+            }
         }
     }
 }

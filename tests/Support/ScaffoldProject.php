@@ -227,6 +227,18 @@ final readonly class ScaffoldProject
     }
 
     /**
+     * Returns the contents of a file of the starter Composer installed for this repository.
+     *
+     * @param string $file Path relative to the root of the starter, such as `public/index.php`.
+     *
+     * @throws RuntimeException if the file cannot be read.
+     */
+    public static function starterFile(string $file): string
+    {
+        return self::contents(dirname(__DIR__, 2) . '/vendor/' . self::STARTER . "/{$file}");
+    }
+
+    /**
      * @throws RuntimeException if the file or its directory cannot be written.
      */
     public function write(string $file, string $content): void

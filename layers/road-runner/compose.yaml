@@ -1,0 +1,18 @@
+---
+# Docker Compose file of the `road-runner` layer: RoadRunner serves the application at http://localhost:8080, configured
+# by the `.rr.yaml` of the project.
+#
+# Start it with `docker compose up --detach` and stop it with `docker compose down`. The workers keep the application
+# in memory, so a changed PHP file is served after `docker compose exec app rr reset`. Keep your changes in
+# `compose.override.yaml`, which Compose merges into this file and no layer ships. `APP_PORT` changes the port on the
+# host; `UID` and `GID` must match the owner of the project, so PHP can write `runtime/` and `public/assets/`.
+services:
+  app:
+    build: docker/road-runner
+    command: ["rr", "serve"]
+    user: "${UID:-1000}:${GID:-1000}"
+    ports:
+      - "${APP_PORT:-8080}:8080"
+    volumes:
+      - ./:/app
+    working_dir: /app

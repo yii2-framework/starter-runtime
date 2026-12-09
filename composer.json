@@ -1,7 +1,7 @@
 {
     "name": "yii2-framework/starter-runtime",
     "type": "yii2-scaffold",
-    "description": "Runtime layers for applications built from yii2-framework/starter: Apache, nginx with PHP-FPM and FrankenPHP in classic mode, run with Docker Compose.",
+    "description": "Runtime layers for applications built from yii2-framework/starter: Apache, nginx with PHP-FPM, FrankenPHP in classic and worker mode, and RoadRunner, run with Docker Compose.",
     "homepage": "https://github.com/yii2-framework/starter-runtime",
     "keywords": [
         "apache",
@@ -9,9 +9,11 @@
         "frankenphp",
         "layer",
         "nginx",
+        "roadrunner",
         "runtime",
         "scaffold",
         "starter",
+        "worker",
         "yii2",
         "yii22"
     ],
@@ -28,12 +30,15 @@
         "yii2-framework/starter": "^0.1@dev"
     },
     "require-dev": {
+        "httpsoft/http-message": "^1.1",
         "php-forge/coding-standard": "^0.3",
         "php-forge/scaffold": "^0.5",
         "phpstan/extension-installer": "^1.4",
         "phpstan/phpstan-phpunit": "^2.0",
         "phpstan/phpstan-strict-rules": "^2.0.3",
-        "phpunit/phpunit": "^12.5"
+        "phpunit/phpunit": "^12.5",
+        "yii2-extensions/franken-php": "^0.5",
+        "yii2-extensions/road-runner": "^0.5"
     },
     "autoload-dev": {
         "psr-4": {
