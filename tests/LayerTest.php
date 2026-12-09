@@ -10,6 +10,7 @@ use yii2\framework\starter\runtime\tests\Provider\LayerProvider;
 use yii2\framework\starter\runtime\tests\Support\{Json, ScaffoldProject};
 
 use function array_keys;
+use function array_map;
 use function dirname;
 use function file_get_contents;
 use function implode;
@@ -25,6 +26,107 @@ use function sort;
  */
 final class LayerTest extends TestCase
 {
+    /**
+     * Scripts every layer contributes, as a project without scripts of its own gets them.
+     */
+    private const array SCRIPTS = [
+        'post-install-cmd' => ['@php docker/host-user.php'],
+        'post-update-cmd' => ['@php docker/host-user.php'],
+    ];
+
+    #[DataProviderExternal(LayerProvider::class, 'gitignores')]
+    public function testAddAppendsTheEnvironmentFileToTheGitignoreOfTheProject(string $before, string $after): void
+    {
+        $project = ScaffoldProject::create('gitignore');
+
+        $project->write('.gitignore', $before);
+
+        self::assertSame(
+            0,
+            $project->run('add', ScaffoldProject::PACKAGE, '--layer=franken-php', '--yes')->exitCode,
+            'Add must succeed.',
+        );
+        self::assertSame(
+            $after,
+            $project->read('.gitignore'),
+            'Stub must be appended once, after the lines of the project.',
+        );
+        self::assertSame(
+            [
+                'provider' => ScaffoldProject::PACKAGE,
+                'mode' => 'append',
+                'status' => 'synced',
+            ],
+            $project->files()['.gitignore'] ?? null,
+            "'.gitignore' must be synced in mode 'append'.",
+        );
+        self::assertSame(
+            0,
+            $project->run('sync')->exitCode,
+            'Sync must succeed.',
+        );
+        self::assertSame(
+            $after,
+            $project->read('.gitignore'),
+            'Second run must change nothing.',
+        );
+        self::assertSame(
+            0,
+            $project->run('status', '--exit-code')->exitCode,
+            'Project must have no drift.',
+        );
+    }
+
+    public function testAddAppendsTheHostUserScriptAfterTheScriptsOfTheProject(): void
+    {
+        $project = ScaffoldProject::create('scripts-appended');
+
+        $project->write(
+            'composer.json',
+            <<<JSON
+            {
+                "name": "app/project",
+                "type": "project",
+                "extra": {
+                    "scaffold": {
+                        "allowed-packages": [
+                            "yii2-framework/starter"
+                        ]
+                    }
+                },
+                "scripts": {
+                    "post-install-cmd": [
+                        "yii\\\\composer\\\\Installer::postInstall"
+                    ],
+                    "post-update-cmd": [
+                        "yii\\\\composer\\\\Installer::postInstall"
+                    ]
+                }
+            }
+            JSON,
+        );
+
+        self::assertSame(
+            0,
+            $project->run('add', ScaffoldProject::PACKAGE, '--layer=apache', '--yes')->exitCode,
+            'Add must succeed.',
+        );
+        self::assertSame(
+            [
+                'post-install-cmd' => [
+                    'yii\composer\Installer::postInstall',
+                    '@php docker/host-user.php',
+                ],
+                'post-update-cmd' => [
+                    'yii\composer\Installer::postInstall',
+                    '@php docker/host-user.php',
+                ],
+            ],
+            Json::find($project->composerJson(), 'scripts'),
+            'Script must follow the ones of the project.',
+        );
+    }
+
     #[DataProviderExternal(LayerProvider::class, 'entryScripts')]
     public function testAddKeepsAnEditedEntryScriptUntilItIsReapplied(string $layer, string $entryScript): void
     {
@@ -83,6 +185,53 @@ final class LayerTest extends TestCase
         );
     }
 
+    public function testAddKeepsAScriptTheProjectWritesAsAStringAndSaysSo(): void
+    {
+        $project = ScaffoldProject::create('scripts-string');
+
+        $project->write(
+            'composer.json',
+            <<<JSON
+            {
+                "name": "app/project",
+                "type": "project",
+                "extra": {
+                    "scaffold": {
+                        "allowed-packages": [
+                            "yii2-framework/starter"
+                        ]
+                    }
+                },
+                "scripts": {
+                    "post-update-cmd": "@php build.php"
+                }
+            }
+            JSON,
+        );
+
+        $result = $project->run('add', ScaffoldProject::PACKAGE, '--layer=nginx', '--yes');
+
+        self::assertSame(
+            0,
+            $result->exitCode,
+            'Add must succeed.',
+        );
+        self::assertStringContainsString(
+            'composer.json keeps its own "scripts.post-update-cmd"; the value "' . ScaffoldProject::PACKAGE
+            . '" contributes is not taken.',
+            $result->output,
+            'Script left out must be reported.',
+        );
+        self::assertSame(
+            [
+                'post-update-cmd' => '@php build.php',
+                'post-install-cmd' => ['@php docker/host-user.php'],
+            ],
+            Json::find($project->composerJson(), 'scripts'),
+            "String must stay; 'post-install-cmd' must be added.",
+        );
+    }
+
     public function testAddRejectsAnUnknownLayer(): void
     {
         $project = ScaffoldProject::create('unknown-layer');
@@ -137,15 +286,18 @@ final class LayerTest extends TestCase
         );
 
         foreach ($files as $destination => $source) {
+            $mode = LayerProvider::MODES[$destination] ?? 'replace';
+
             self::assertSame(
                 [
                     'provider' => ScaffoldProject::PACKAGE,
-                    'mode' => 'replace',
+                    'mode' => $mode,
                     'status' => 'synced',
                 ],
                 $written[$destination] ?? null,
-                "'{$destination}' must be synced in mode 'replace'.",
+                "'{$destination}' must be synced in mode '{$mode}'.",
             );
+            // the project has no file of its own there, so an appended stub is copied as it is.
             self::assertSame(
                 file_get_contents(dirname(__DIR__) . "/{$source}"),
                 $project->read($destination),
@@ -175,6 +327,52 @@ final class LayerTest extends TestCase
             $requirements,
             Json::find($project->composerJson(), 'require') ?? [],
             'Requirements must be the documented ones.',
+        );
+        self::assertSame(
+            self::SCRIPTS,
+            Json::find($project->composerJson(), 'scripts'),
+            'Scripts must run the host user script after install and update.',
+        );
+    }
+
+    public function testPruneLeavesAGitignoreWithLinesOfTheProjectToTheProject(): void
+    {
+        $project = ScaffoldProject::create('gitignore-remove');
+
+        $project->write('.gitignore', "/vendor/\n");
+
+        self::assertSame(
+            0,
+            $project->run('add', ScaffoldProject::PACKAGE, '--layer=apache', '--yes')->exitCode,
+            'Add must succeed.',
+        );
+        self::assertSame(
+            0,
+            $project->run('remove', ScaffoldProject::PACKAGE, '--yes')->exitCode,
+            'Remove must succeed.',
+        );
+
+        $pruned = $project->run('prune', '--force');
+
+        self::assertSame(
+            0,
+            $pruned->exitCode,
+            'Prune must succeed.',
+        );
+        self::assertStringContainsString(
+            'Kept ".gitignore" (merged); it is yours now and no longer tracked.',
+            $pruned->output . $pruned->errorOutput,
+            'Kept file must be reported.',
+        );
+        self::assertSame(
+            "/vendor/\n\n# environment of Docker Compose on this machine, written by docker/host-user.php\n.env\n",
+            $project->read('.gitignore'),
+            'Lines of the project and the entry must stay.',
+        );
+        self::assertSame(
+            0,
+            $project->run('status', '--exit-code')->exitCode,
+            'Project must have no drift left.',
         );
     }
 
@@ -212,14 +410,26 @@ final class LayerTest extends TestCase
             'Remove must succeed.',
         );
 
-        foreach (array_keys($requirements) as $package) {
+        $contributions = [
+            ...array_map(static fn(string $package): string => "require.{$package}", array_keys($requirements)),
+            'scripts.post-install-cmd',
+            'scripts.post-update-cmd',
+        ];
+
+        foreach ($contributions as $contribution) {
             self::assertStringContainsString(
-                "composer.json still holds \"require.{$package}\", which \"" . ScaffoldProject::PACKAGE
+                "composer.json still holds \"{$contribution}\", which \"" . ScaffoldProject::PACKAGE
                 . '" contributes; review it by hand.',
                 $removed->output,
-                "Remove must name '{$package}'.",
+                "Remove must name '{$contribution}'.",
             );
         }
+
+        self::assertSame(
+            self::SCRIPTS,
+            Json::find($project->composerJson(), 'scripts'),
+            'Scripts must stay in composer.json.',
+        );
 
         self::assertSame(
             $requirements,
@@ -330,6 +540,12 @@ final class LayerTest extends TestCase
                 "Entry script must be the one of the starter when '{$to}' ships none.",
             );
         }
+
+        self::assertSame(
+            self::SCRIPTS,
+            Json::find($project->composerJson(), 'scripts'),
+            'Scripts must be listed once after the switch.',
+        );
     }
 
     public function testSyncStopsWhenNoLayerIsSelected(): void

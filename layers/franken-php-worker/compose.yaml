@@ -1,22 +1,37 @@
 ---
 # Docker Compose file of the `franken-php-worker` layer: FrankenPHP in worker mode serves the application at
-# http://localhost:8080, configured by the `Caddyfile` of the project.
+# http://127.0.0.1:8080, configured by the `Caddyfile` of the project.
 #
-# Start it with `docker compose up --detach` and stop it with `docker compose down`. The workers keep the application
-# in memory, so a changed PHP file is served after `docker compose restart app`. Keep your changes in
-# `compose.override.yaml`, which Compose merges into this file and no layer ships. `APP_PORT` changes the port on the
-# host; `UID` and `GID` must match the owner of the project, so PHP can write `runtime/` and `public/assets/`.
+# Start it with `docker compose up --detach --wait` and stop it with `docker compose down`. The workers keep the
+# application in memory, so a changed PHP file is served after `docker compose restart app`. Keep your changes in
+# `compose.override.yaml`, which Compose merges into this file and no layer ships. `APP_PORT` changes the port, which
+# only the loopback address of the host publishes. `APP_UID` and `APP_GID` must match the owner of the project, so PHP
+# can write `runtime/` and `public/assets/`: `docker/host-user.php` writes both into `.env` on every Composer install
+# and update.
 services:
   app:
     build: docker/franken-php
     command: ["frankenphp", "run", "--config", "/app/Caddyfile"]
     environment:
+      # `config/modules/debug-runtime.php` lets the debugger answer the default gateway it reads from this route table,
+      # the address the requests to the published port come from; each worker reads it once, when it starts.
+      DEBUG_ROUTE_TABLE: /proc/net/route
       # Caddy keeps its state below these directories; the ones the image sets belong to root.
       XDG_CONFIG_HOME: /tmp/caddy/config
       XDG_DATA_HOME: /tmp/caddy/data
-    user: "${UID:-1000}:${GID:-1000}"
+    healthcheck:
+      # Caddy answers `/.healthz` itself, to the container only (`Caddyfile`); this replaces the check of the image,
+      # which reads the admin endpoint 30 seconds after the start. The first probe runs a second after the start;
+      # failures count after 30 seconds.
+      test: curl --fail --silent --show-error --output /dev/null http://127.0.0.1:8080/.healthz
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 30s
+      start_interval: 1s
+    user: "${APP_UID:-1000}:${APP_GID:-1000}"
     ports:
-      - "${APP_PORT:-8080}:8080"
+      - "127.0.0.1:${APP_PORT:-8080}:8080"
     volumes:
       - ./:/app
     working_dir: /app

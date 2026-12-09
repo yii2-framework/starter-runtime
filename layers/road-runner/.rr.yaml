@@ -37,3 +37,8 @@ http:
 logs:
   mode: development
   level: info
+
+# the health check of `compose.yaml` asks `/ready?plugin=http` here whether a worker is ready to answer, from the same
+# machine only; the requests to port 8080 and the application are not involved.
+status:
+  address: 127.0.0.1:2114

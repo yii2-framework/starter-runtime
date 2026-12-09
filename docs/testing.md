@@ -1,8 +1,11 @@
 # Testing
 
 This package ships no library code: what it distributes is `scaffold.json` and the files under `layers/`, among them the
-entry scripts and configuration files of the worker layers. The suite checks them through the engine that applies them,
-[`php-forge/scaffold`][scaffold], against the files of [`yii2-framework/starter`][starter].
+entry scripts and configuration files of the worker layers, the two PHP files every layer copies from
+`layers/shared/project`, the Composer script `docker/host-user.php` and the configuration fragment
+`config/modules/debug-runtime.php`, and the `.gitignore` stub every layer appends from `layers/shared/stubs`. The suite
+checks the manifest through the engine that applies it, [`php-forge/scaffold`][scaffold], against the files of
+[`yii2-framework/starter`][starter], and runs the two shared files directly.
 
 ## Run the checks
 
@@ -28,6 +31,13 @@ needs the `sockets` extension.
   `COMPOSER` and `COMPOSER_VENDOR_DIR` are left out of the child environment.
 - `tests/Provider/LayerProvider.php` holds the expected files and Composer requirements of each layer, the same tables
   as the [installation guide](installation.md#layers).
+- `docker/host-user.php` returns its function when a test requires it, and runs only when it is the main script, as
+  Composer runs it. The tests call the function with their own file under `runtime/tests/host-user` and their own ids,
+  and run the file in a child process through `tests/Support/PhpProcess.php`, once with
+  `-d disable_functions=posix_geteuid,posix_getegid` to stand for a PHP without the `posix` extension.
+- `config/modules/debug-runtime.php` reads the route table that `DEBUG_ROUTE_TABLE` names; the tests set it to the files
+  under `tests/Fixture/route`, one of them copied from a container of the `apache` layer, and load the fragment once
+  through the real `config/web.php` of the starter.
 - `php-forge/scaffold` is a development requirement with its Composer plugin disabled in `allow-plugins`: the tests use
   the console application only, and nothing is scaffolded into this repository.
 - The PHP files of the layers are linted by the PHP that runs the suite, analysed by PHPStan and checked by ECS and
@@ -36,28 +46,45 @@ needs the `sockets` extension.
 
 ## What is covered
 
-| Tests          | Cover                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `LayerTest`    | For each layer, `add --layer=<name> --yes` writes exactly the documented files, in mode `replace`, with the bytes of their source; the files of the starter stay synced; `composer.json` records the selection and gains exactly the documented requirements, none for a classic layer. For each switch between two layers, the orphans are the files only the old layer ships, `prune --force` deletes them, the files of the new layer are in place and `public/index.php` is the one of the new layer or of the starter. Removing a worker layer gives `public/index.php` back to the starter and leaves the requirements in `composer.json`, named by `remove`. An edited `public/index.php` is kept as a `conflict` until `reapply --force`. An unknown layer, and a project that selects none, are stopped with the list of layers. |
-| `ManifestTest` | `scaffold.json` declares only `layers`, the five documented ones, each with its `summary`, `requires-tools` and `extends`; every file under `layers/` is the source of a layer; every PHP file under `layers/` has a valid syntax; `composer.json` names the manifest, requires only PHP and the starter, and develops against the constraints the layers contribute.                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| Tests              | Cover                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `LayerTest`        | For each layer, `add --layer=<name> --yes` writes exactly the documented files, the shared ones included, in mode `replace`, and `.gitignore` in mode `append`, with the bytes of their source; appended to the `.gitignore` of the installer, the stub follows its lines after a blank line, a file that already lists `.env` stays byte for byte, and a second run changes nothing; after `remove`, `prune` keeps a `.gitignore` that holds lines of the project, with the entry; the files of the starter stay synced; `composer.json` records the selection, gains exactly the documented requirements, none for a classic layer, and `@php docker/host-user.php` in `post-install-cmd` and `post-update-cmd`, after the scripts the project lists; a script the project writes as a string stays and `add` says so. For each switch between two layers, the orphans are the files only the old layer ships, `prune --force` deletes them, the files of the new layer are in place, `public/index.php` is the one of the new layer or of the starter, and each script is listed once. Removing a worker layer gives `public/index.php` back to the starter and leaves the requirements and the scripts in `composer.json`, named by `remove`. An edited `public/index.php` is kept as a `conflict` until `reapply --force`. An unknown layer, and a project that selects none, are stopped with the list of layers. |
+| `ManifestTest`     | `scaffold.json` declares only `composer`, `modes` and `layers`, so a project cannot take the package without a layer; `composer` holds only the two scripts and no layer replaces them; `modes` holds only `.gitignore` in `append`, every layer copies the stub to it and none names another mode for it; the five documented layers each have their `summary`, `requires-tools` and `extends`; every file under `layers/` is the source of a layer; every PHP file under `layers/` has a valid syntax; `composer.json` names the manifest, requires only PHP and the starter, and develops against the constraints the layers contribute.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| `HostUserTest`     | `docker/host-user.php` creates the file, adds the two keys with their comment, replaces their values in place, keeps every other line, the line endings, `export`, quotes and trailing comments, writes nothing when the ids are current, leaves the file alone and exits with `0` when the ids are unknown, and exits with `1` on a read-only file, a directory or a missing directory. Run as a script, it writes the ids of the process, says why it changes nothing without `posix`, and reports a failure on standard error.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `DebugRuntimeTest` | `config/modules/debug-runtime.php` adds nothing without `DEBUG_ROUTE_TABLE` or with it empty; with a route table it allows loopback and the gateway of the default route with the lowest metric, and loopback only for a table that is missing, a directory, empty, malformed, without a default route, with a route that is down, without a gateway or with the gateway `0.0.0.0`; it defines no variable in the file that requires it; through the `config/web.php` of the starter, the `debug` module keeps its class and gains the addresses.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 
 ## What is not covered
 
 The suite does not start the servers. Each layer is served by hand before a release:
 
-1. Create an application from the starter, require this package and add the layer; after a worker layer, run
-   `composer update`.
-2. Run `./yii migrate`, then `docker compose up --detach --build`.
+1. Create an application from the starter, require this package and add the layer, then run `composer update --lock`, or
+   `composer update` after a worker layer: the output shows `@php docker/host-user.php` writing `APP_UID` and `APP_GID`,
+   and `docker compose config` shows them as the `user` of the PHP service. In a `git init` of the project, `git status`
+   does not list `.env`, also with the `bootstrap` layer of `yii2-framework/starter-frontend` added before or after, and
+   `vendor/bin/scaffold status --exit-code` answers `0`.
+2. Run `./yii migrate`, then `docker compose up --detach --build --wait`: it returns within a few seconds of the start,
+   and `docker compose ps --format json` shows the port published on `127.0.0.1` only, with every service `healthy`.
 3. Expect 200 from `/`, `/site/about`, `/site/contact`, `/user/login` and a file under `public/images/`; 404 from Yii
-   for a missing path; 403 for `/.env`, `/assets/.gitignore` and `/router.php` (404 from Yii under `road-runner`); the
-   three security headers on every answer; and a login as the seeded administrator.
-4. Under a worker layer, serve one worker (`num 1` in the `worker` block of the `Caddyfile`, or
+   for a missing path; 403 for `/.env`, `/.healthz`, `/assets/.gitignore` and `/router.php` (404 from Yii under
+   `road-runner`); the three security headers on every answer; and a login as the seeded administrator, after which
+   `/user/index` answers 200.
+4. Expect the debug toolbar on `/` and 200 from `/debug` from the host, 403 from `/debug` requested by another container
+   on the network of the project, and no file under `runtime/` or `public/assets/` owned by another user than you.
+5. Under a worker layer, serve one worker (`num 1` in the `worker` block of the `Caddyfile`, or
    `rr serve -o http.pool.num_workers=1`) and interleave requests of the administrator and of a guest: the guest never
    sees the pages or the flash messages of the administrator, the contact form posts, and memory stays bounded over a
    few hundred requests. A changed class is served once the workers restart.
-5. Run `docker compose down --rmi local`.
+6. Run `docker compose down --rmi local`.
 
-There is no coverage report and no mutation testing: the package has no library code to measure.
+CI measures no coverage and runs no mutation testing: the package has no library code. Locally, PCOV measures the two
+shared files:
+
+```bash
+php -d pcov.enabled=1 vendor/bin/phpunit --coverage-filter layers/shared --coverage-text
+```
+
+The lines it leaves uncovered are those `docker/host-user.php` runs only as the main script, which the tests run in a
+child process, and the branch for a write that fails after the checks passed.
 
 ## Repository quality checks
 

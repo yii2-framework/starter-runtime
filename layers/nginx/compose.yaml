@@ -1,14 +1,29 @@
 ---
 # Docker Compose file of the `nginx` layer: nginx serves `public/` and passes the entry script to PHP-FPM, at
-# http://localhost:8080.
+# http://127.0.0.1:8080.
 #
-# Start it with `docker compose up --detach` and stop it with `docker compose down`. Keep your changes in
-# `compose.override.yaml`, which Compose merges into this file and no layer ships. `APP_PORT` changes the port on the
-# host; `UID` and `GID` must match the owner of the project, so PHP can write `runtime/` and `public/assets/`.
+# Start it with `docker compose up --detach --wait` and stop it with `docker compose down`. Keep your changes in
+# `compose.override.yaml`, which Compose merges into this file and no layer ships. `APP_PORT` changes the port, which
+# only the loopback address of the host publishes. `APP_UID` and `APP_GID` must match the owner of the project, so PHP
+# can write `runtime/` and `public/assets/`: `docker/host-user.php` writes both into `.env` on every Composer install
+# and update.
 services:
   app:
     build: docker/php-fpm
-    user: "${UID:-1000}:${GID:-1000}"
+    environment:
+      # `config/modules/debug-runtime.php` lets the debugger answer the default gateway it reads from this route table,
+      # the address the requests nginx passes on come from.
+      DEBUG_ROUTE_TABLE: /proc/net/route
+    healthcheck:
+      # PHP-FPM accepts connections on its port. The first probe runs a second after the start; failures count after
+      # 30 seconds.
+      test: php -r "exit((int) !@fsockopen('127.0.0.1', 9000));"
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 30s
+      start_interval: 1s
+    user: "${APP_UID:-1000}:${APP_GID:-1000}"
     volumes:
       - ./:/app
     working_dir: /app
@@ -17,8 +32,17 @@ services:
     image: nginx:stable-alpine
     depends_on:
       - app
+    healthcheck:
+      # nginx answers `/.healthz` itself, to the container only (`docker/nginx/default.conf`). The first probe runs a
+      # second after the start; failures count after 30 seconds.
+      test: curl --fail --silent --show-error --output /dev/null http://127.0.0.1/.healthz
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 30s
+      start_interval: 1s
     ports:
-      - "${APP_PORT:-8080}:80"
+      - "127.0.0.1:${APP_PORT:-8080}:80"
     volumes:
       - ./public:/app/public:ro
       - ./docker/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
