@@ -50,6 +50,11 @@ $write = static function (string $file, int|null $uid, int|null $gid): array {
         return $failed;
     }
 
+    // whether the text after an opening quote holds the quote that closes the value; a backslash escapes a double quote.
+    $closes = static fn(string $quote, string $text): bool => $quote === "'"
+        ? str_contains($text, "'")
+        : preg_match('/^(?:[^"\\\\]|\\\\.)*"/', $text) === 1;
+
     $values = [
         'APP_UID' => (string) $uid,
         'APP_GID' => (string) $gid,
@@ -59,8 +64,20 @@ $write = static function (string $file, int|null $uid, int|null $gid): array {
     $split = preg_split('/(?<=\n)/', $content, -1, PREG_SPLIT_NO_EMPTY);
     $lines = $split === false ? [] : $split;
 
+    // quote that opened a value on an earlier line and has not been closed yet; Docker Compose reads such a value over
+    // several lines, so a line inside it is text of that value, not an assignment.
+    $open = null;
+
     foreach ($lines as $index => $line) {
         $body = rtrim($line, "\r\n");
+
+        if ($open !== null) {
+            if ($closes($open, $body)) {
+                $open = null;
+            }
+
+            continue;
+        }
 
         // `KEY=value`, `export KEY=value`, a quoted value and a trailing comment are all kept in their place.
         if (
@@ -70,6 +87,14 @@ $write = static function (string $file, int|null $uid, int|null $gid): array {
                 $match,
             ) !== 1
         ) {
+            // another key whose quoted value does not end on its line opens a value of several lines.
+            if (
+                preg_match('/^[ \t]*(?:export[ \t]+)?[A-Za-z_][\w.-]*[ \t]*=[ \t]*(["\'])(.*)$/', $body, $other) === 1
+                && !$closes($other[1], $other[2])
+            ) {
+                $open = $other[1];
+            }
+
             continue;
         }
 
@@ -78,7 +103,10 @@ $write = static function (string $file, int|null $uid, int|null $gid): array {
         $found[$key] = true;
 
         if (trim($value, '"\'') !== $values[$key]) {
-            $lines[$index] = $prefix . $values[$key] . $rest . substr($line, strlen($body));
+            // a quoted value keeps its quotes: without them a comment that follows with no space would join the value.
+            $quote = $value !== '' && ($value[0] === '"' || $value[0] === "'") ? $value[0] : '';
+
+            $lines[$index] = $prefix . $quote . $values[$key] . $quote . $rest . substr($line, strlen($body));
         }
     }
 

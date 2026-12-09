@@ -75,9 +75,11 @@ when a container stops or turns unhealthy. The application then answers at `http
 - The project is mounted in the container at `/app`, so a change to a file is served on the next request. Under a worker
   layer that holds for static files and views only; see [Working with a worker layer](#working-with-a-worker-layer).
 - The port is published on the loopback address of the host only, `127.0.0.1`: other machines of the network cannot
-  reach the application or its debugger. `APP_PORT` in `.env`, or in the environment, changes the port. To publish it
-  elsewhere, replace the list in `compose.override.yaml` with `ports: !override [...]` (without the tag Compose adds the
-  entries to the list instead), and read [Debugger](#debugger) first.
+  reach the application or its debugger. That holds from Docker Engine `28.0`; with Docker Engine `25` to `27` a machine
+  on the same network segment as the host can still reach a port published on the loopback address, so use `28.0` or
+  later on a network you do not trust. `APP_PORT` in `.env`, or in the environment, changes the port. To publish it
+  elsewhere, replace the list in `compose.override.yaml` with `ports: !override [...]`, which needs Compose `2.24.4` or
+  later (without the tag Compose adds the entries to the list instead), and read [Debugger](#debugger) first.
 - PHP runs as the owner of the project, so it can write `runtime/` and `public/assets/`, and the files it creates there
   belong to you; see [The user PHP runs as](#the-user-php-runs-as).
 - Keep other changes in `compose.override.yaml`, which Compose merges into `compose.yaml` and no layer ships.
@@ -300,9 +302,10 @@ table that `DEBUG_ROUTE_TABLE` names, `/proc/net/route` in the container:
 - Outside the container, where `compose.yaml` does not set `DEBUG_ROUTE_TABLE`, the file adds nothing.
 - Under a worker layer each worker reads the address once, when it starts.
 - Another container on the same network comes from its own address and is refused, and with the port published on
-  `127.0.0.1` no other machine reaches the debugger. With the port published on another address, a request of another
-  machine may also arrive from the gateway, depending on how Docker forwards it on that platform: keep the loopback
-  binding while `YII_ENV` is `dev`.
+  `127.0.0.1` no other machine reaches the debugger from Docker Engine `28.0`; before that release a machine on the same
+  network segment as the host can reach the published port, and its request may arrive from the gateway too. With the
+  port published on another address, a request of another machine may also arrive from the gateway, depending on how
+  Docker forwards it on that platform: keep the loopback binding while `YII_ENV` is `dev`.
 
 This file is the only one that may set `allowedIPs`. `config/web.php` merges the `config/modules/*.php` files with
 `array_replace_recursive()`, which replaces the items of a list by their position: a second file that sets `allowedIPs`
