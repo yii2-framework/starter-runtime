@@ -10,7 +10,6 @@ use yii2\framework\starter\runtime\tests\Provider\LayerProvider;
 use yii2\framework\starter\runtime\tests\Support\{Json, ScaffoldProject};
 
 use function array_keys;
-use function array_map;
 use function dirname;
 use function file_get_contents;
 use function implode;
@@ -376,18 +375,141 @@ final class LayerTest extends TestCase
         );
     }
 
+    public function testRemoveKeepsWhatTheProjectEditedAndNamesAChangedConstraint(): void
+    {
+        $project = ScaffoldProject::create('remove-edited');
+
+        self::assertSame(
+            0,
+            $project->run('add', ScaffoldProject::PACKAGE, '--layer=franken-php-worker', '--yes')->exitCode,
+            'Add must succeed.',
+        );
+
+        $composer = $project->composerJson();
+
+        $composer['scripts'] = [
+            'post-install-cmd' => ['@php docker/host-user.php'],
+            'post-update-cmd' => ['@php docker/host-user.php compose.env'],
+        ];
+        $composer['require'] = [
+            'httpsoft/http-message' => '^1.1',
+            'yii2-extensions/franken-php' => '^0.5.1',
+        ];
+
+        $project->write('composer.json', Json::encode($composer));
+
+        $removed = $project->run('remove', ScaffoldProject::PACKAGE, '--yes');
+
+        self::assertSame(
+            0,
+            $removed->exitCode,
+            'Remove must succeed.',
+        );
+        self::assertSame(
+            ['post-update-cmd' => ['@php docker/host-user.php compose.env']],
+            Json::find($project->composerJson(), 'scripts'),
+            'Edited script item must stay; the untouched one must go with its emptied list.',
+        );
+        self::assertSame(
+            ['yii2-extensions/franken-php' => '^0.5.1'],
+            Json::find($project->composerJson(), 'require'),
+            'Changed constraint must stay; the untouched requirement must go.',
+        );
+        self::assertStringContainsString(
+            '[scaffold] composer.json still holds "require.yii2-extensions/franken-php", which "'
+            . ScaffoldProject::PACKAGE . '" contributes; review it by hand.',
+            $removed->output,
+            'Changed constraint must be named.',
+        );
+        // a list item the project changed is its own: the engine leaves it without a notice.
+        self::assertStringNotContainsString(
+            'scripts.post-update-cmd',
+            $removed->output . $removed->errorOutput,
+            'Edited script item must not be named.',
+        );
+        self::assertStringContainsString(
+            '[scaffold] composer.json no longer requires httpsoft/http-message; run "composer update '
+            . 'httpsoft/http-message" so Composer uninstalls what nothing else requires.',
+            $removed->errorOutput,
+            'Closing line must name only the requirement taken back.',
+        );
+    }
+
+    public function testRemovingALayerLeavesTheScriptsOfTheProjectAsTheyWere(): void
+    {
+        $project = ScaffoldProject::create('remove-own-scripts');
+
+        $project->write(
+            'composer.json',
+            <<<JSON
+            {
+                "name": "app/project",
+                "type": "project",
+                "extra": {
+                    "scaffold": {
+                        "allowed-packages": [
+                            "yii2-framework/starter"
+                        ]
+                    }
+                },
+                "scripts": {
+                    "post-install-cmd": [
+                        "yii\\\\composer\\\\Installer::postInstall"
+                    ],
+                    "post-update-cmd": [
+                        "yii\\\\composer\\\\Installer::postInstall"
+                    ]
+                }
+            }
+
+            JSON,
+        );
+
+        $before = $project->read('composer.json');
+
+        self::assertSame(
+            0,
+            $project->run('add', ScaffoldProject::PACKAGE, '--layer=apache', '--yes')->exitCode,
+            'Add must succeed.',
+        );
+
+        $removed = $project->run('remove', ScaffoldProject::PACKAGE, '--yes');
+
+        self::assertSame(
+            0,
+            $removed->exitCode,
+            'Remove must succeed.',
+        );
+        self::assertSame(
+            $before,
+            $project->read('composer.json'),
+            'composer.json must be the one before add, byte for byte.',
+        );
+        self::assertStringContainsString(
+            '[scaffold] Updated composer.json; run "composer update --lock" so composer.lock matches it.',
+            $removed->output,
+            'A classic layer must only ask for a lock refresh.',
+        );
+        self::assertStringNotContainsString(
+            'no longer requires',
+            $removed->errorOutput,
+            'A classic layer must take back no requirement.',
+        );
+    }
+
     /**
      * @param array<string, string> $requirements
      * @param list<string> $orphans
      */
     #[DataProviderExternal(LayerProvider::class, 'workerLayers')]
-    public function testRemovingAWorkerLayerRestoresTheEntryScriptAndKeepsTheRequirements(
+    public function testRemovingAWorkerLayerRestoresTheEntryScriptAndComposerJson(
         string $layer,
         array $requirements,
         array $orphans,
     ): void {
         $project = ScaffoldProject::create("remove-{$layer}");
 
+        $before = $project->read('composer.json');
         $added = $project->run('add', ScaffoldProject::PACKAGE, "--layer={$layer}", '--yes');
 
         self::assertSame(
@@ -410,31 +532,29 @@ final class LayerTest extends TestCase
             'Remove must succeed.',
         );
 
-        $contributions = [
-            ...array_map(static fn(string $package): string => "require.{$package}", array_keys($requirements)),
-            'scripts.post-install-cmd',
-            'scripts.post-update-cmd',
-        ];
+        $packages = array_keys($requirements);
 
-        foreach ($contributions as $contribution) {
-            self::assertStringContainsString(
-                "composer.json still holds \"{$contribution}\", which \"" . ScaffoldProject::PACKAGE
-                . '" contributes; review it by hand.',
-                $removed->output,
-                "Remove must name '{$contribution}'.",
-            );
-        }
-
+        // `add` recorded what it wrote and the project left it as it was, so all of it goes back.
         self::assertSame(
-            self::SCRIPTS,
-            Json::find($project->composerJson(), 'scripts'),
-            'Scripts must stay in composer.json.',
+            $before,
+            $project->read('composer.json'),
+            'composer.json must be the one before add, byte for byte.',
         );
-
-        self::assertSame(
-            $requirements,
-            Json::find($project->composerJson(), 'require'),
-            'Requirements must stay in composer.json.',
+        self::assertStringNotContainsString(
+            'review it by hand',
+            $removed->output,
+            'No contribution may be left for review.',
+        );
+        self::assertStringContainsString(
+            '[scaffold] Updated composer.json.',
+            $removed->output,
+            'Write must be reported without the lock advice.',
+        );
+        self::assertStringContainsString(
+            '[scaffold] composer.json no longer requires ' . implode(', ', $packages) . '; run "composer update '
+            . implode(' ', $packages) . '" so Composer uninstalls what nothing else requires.',
+            $removed->errorOutput,
+            'Closing line must name the update to run.',
         );
         self::assertSame(
             ScaffoldProject::starterFile('public/index.php'),
@@ -465,6 +585,60 @@ final class LayerTest extends TestCase
             0,
             $project->run('status', '--exit-code')->exitCode,
             'Project must have no drift left.',
+        );
+    }
+
+    /**
+     * @param list<string> $takenBack
+     * @param array<string, string> $requirements
+     */
+    #[DataProviderExternal(LayerProvider::class, 'workerSwitches')]
+    public function testSwitchingBetweenWorkerLayersRequiresOnlyTheNewRuntime(
+        string $from,
+        string $to,
+        array $takenBack,
+        array $requirements,
+    ): void {
+        $project = ScaffoldProject::create("worker-switch-{$from}-{$to}");
+
+        self::assertSame(
+            0,
+            $project->run('add', ScaffoldProject::PACKAGE, "--layer={$from}", '--yes')->exitCode,
+            "Adding '{$from}' must succeed.",
+        );
+
+        $removed = $project->run('remove', ScaffoldProject::PACKAGE, '--yes');
+
+        // the shared `httpsoft/http-message` goes with the old layer and comes back with the new one.
+        self::assertStringContainsString(
+            '[scaffold] composer.json no longer requires ' . implode(', ', $takenBack) . '; run "composer update '
+            . implode(' ', $takenBack) . '" so Composer uninstalls what nothing else requires.',
+            $removed->errorOutput,
+            'Remove must take back every requirement of the old layer.',
+        );
+
+        $added = $project->run('add', ScaffoldProject::PACKAGE, "--layer={$to}", '--yes');
+
+        self::assertSame(
+            0,
+            $added->exitCode,
+            "Adding '{$to}' must succeed.",
+        );
+        self::assertStringContainsString(
+            'composer.json requires new packages (' . implode(', ', array_keys($requirements))
+            . '); run "composer update" to install them.',
+            $added->output,
+            'Add must require the packages of the new layer.',
+        );
+        self::assertSame(
+            $requirements,
+            Json::find($project->composerJson(), 'require'),
+            'Requirements must be those of the new layer only.',
+        );
+        self::assertSame(
+            self::SCRIPTS,
+            Json::find($project->composerJson(), 'scripts'),
+            'Each script must be listed once.',
         );
     }
 
@@ -545,6 +719,11 @@ final class LayerTest extends TestCase
             self::SCRIPTS,
             Json::find($project->composerJson(), 'scripts'),
             'Scripts must be listed once after the switch.',
+        );
+        self::assertSame(
+            LayerProvider::requirementsOf($to),
+            Json::find($project->composerJson(), 'require') ?? [],
+            "Requirements must be those of '{$to}' only.",
         );
     }
 

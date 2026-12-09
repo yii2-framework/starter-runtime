@@ -153,6 +153,16 @@ final class LayerProvider
     }
 
     /**
+     * Returns the requirements a layer contributes to `composer.json`, none for a classic layer.
+     *
+     * @return array<string, string>
+     */
+    public static function requirementsOf(string $layer): array
+    {
+        return self::requirements()[$layer] ?? [];
+    }
+
+    /**
      * @return array<string, array{string, string, list<string>, array<string, string>}>
      */
     public static function switches(): array
@@ -295,6 +305,35 @@ final class LayerProvider
                     'docker/host-user.php',
                     'docker/road-runner/Dockerfile',
                 ],
+            ],
+        ];
+    }
+
+    /**
+     * @return array<string, array{string, string, list<string>, array<string, string>}>
+     */
+    public static function workerSwitches(): array
+    {
+        $requirements = self::requirements();
+
+        return [
+            'franken-php-worker to road-runner' => [
+                'franken-php-worker',
+                'road-runner',
+                [
+                    'httpsoft/http-message',
+                    'yii2-extensions/franken-php',
+                ],
+                $requirements['road-runner'],
+            ],
+            'road-runner to franken-php-worker' => [
+                'road-runner',
+                'franken-php-worker',
+                [
+                    'httpsoft/http-message',
+                    'yii2-extensions/road-runner',
+                ],
+                $requirements['franken-php-worker'],
             ],
         ];
     }

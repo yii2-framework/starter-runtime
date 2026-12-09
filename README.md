@@ -65,8 +65,8 @@ runtime package and `httpsoft/http-message` to the `require` section of the proj
 
 ## Quick start
 
-Start from an application created with `yii2-framework/starter` and `php-forge/scaffold` `^0.5`, then add a layer and
-start it:
+Start from an application created with `yii2-framework/starter`, which requires `php-forge/scaffold` `^0.6`, then add a
+layer and start it:
 
 ```bash
 composer require yii2-framework/starter-runtime:^0.1@dev
@@ -87,7 +87,8 @@ docker compose up --detach --wait
 
 The [installation guide](https://github.com/yii2-framework/starter-runtime/blob/main/docs/installation.md) lists the
 files of each layer, the Docker versions the health checks need, how to change the port and the user, how the debugger
-is reached, how to work with a worker during development, and how to switch to another layer or take it out again.
+is reached, how to work with a worker during development, and how to switch to another layer or take it out again;
+`vendor/bin/scaffold remove` takes back what `add` wrote into `composer.json`.
 
 ## Documentation
 

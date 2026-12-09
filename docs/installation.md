@@ -5,8 +5,9 @@ This guide adds one runtime layer of `yii2-framework/starter-runtime` to an appl
 
 ## Requirements
 
-- An application built from `yii2-framework/starter`, with [`php-forge/scaffold`][scaffold] `^0.5`: layers need that
-  version.
+- An application built from `yii2-framework/starter`, which requires [`php-forge/scaffold`][scaffold] `^0.6`: from that
+  version `remove` takes back what `add` wrote into `composer.json` (see [Removing the layer](#removing-the-layer)). An
+  application created with an older starter gets it with `composer update yii2-framework/starter php-forge/scaffold`.
 - PHP `8.3` or later on the host, for Composer and the console commands. On PHP 8.6 add `--ignore-platform-req=php` to
   the Composer commands until `ezyang/htmlpurifier`, a requirement of Yii 22.0, allows it.
 - For `road-runner`, the `sockets` extension in the PHP of the host as well: Composer checks it for
@@ -60,6 +61,10 @@ A project that writes one of the two scripts as a single string instead of a lis
 `composer.json keeps its own "scripts.post-update-cmd"; the value "yii2-framework/starter-runtime" contributes is not taken.`
 Turn the string into a list and add `@php docker/host-user.php` to it by hand. Another provider that contributes to the
 same scripts adds its entries after these, in the order the providers are added.
+
+`add` records in `scaffold-lock.json`, under the key `composer`, exactly what it wrote into `composer.json`: the two
+script entries, the requirements of a worker layer, and the sections it created for them. `remove` takes that back
+later. Commit `scaffold-lock.json` with `composer.json`.
 
 ## 3. Start the application
 
@@ -366,8 +371,8 @@ docker compose up --detach --build --wait
   `public/.htaccess` is a hidden file that the other servers refuse, and the new `compose.yaml` does not use the Docker
   files of the old layer. `franken-php` and `franken-php-worker` share `Caddyfile` and `docker/franken-php/Dockerfile`,
   and the two worker layers share `config/container/runtime.php` and `public/index.php`: the new layer rewrites them.
-- `remove` names the two scripts it leaves in `composer.json`; the new layer contributes the same ones, so `add` adds
-  nothing to them and they stay listed once. `.env` stays as it is.
+- `remove` takes the two `@php docker/host-user.php` entries out of `composer.json` and the new layer writes them back,
+  so each script lists the entry once. `.env` stays as it is.
 - An edited `compose.yaml` is not rewritten: `add` reports it as user-modified and `vendor/bin/scaffold status` as a
   `conflict`, and the old services would start. Take the new file with
   `vendor/bin/scaffold reapply compose.yaml --force` and move your changes to `compose.override.yaml`.
@@ -377,14 +382,12 @@ When a worker layer comes or goes:
 - After adding a worker layer, run `composer update` before `docker compose up --detach --build`.
 - When the worker layer goes, `public/index.php` becomes the entry script of the starter again, and
   `config/container/runtime.php` an orphan that `prune --force` deletes.
-- `remove` leaves the packages of the worker layer in `require` and names each one:
-  `composer.json still holds "require.yii2-extensions/franken-php", which "yii2-framework/starter-runtime" contributes; review it by hand.`
-  Take out the ones the new layer and the application do not use; the two worker layers share `httpsoft/http-message`:
-
-  ```bash
-  composer remove yii2-extensions/franken-php httpsoft/http-message    # after franken-php-worker
-  composer remove yii2-extensions/road-runner httpsoft/http-message    # after road-runner
-  ```
+- `remove` takes the packages of the worker layer out of `require`, and its last line, on standard error, names the
+  update that uninstalls them:
+  `[scaffold] composer.json no longer requires httpsoft/http-message, yii2-extensions/franken-php; run "composer update httpsoft/http-message yii2-extensions/franken-php" so Composer uninstalls what nothing else requires.`
+  For a switch to a classic layer, run that update. For a switch between the two worker layers, run one
+  `composer update` after the `add` instead: `httpsoft/http-message` goes with the old layer and comes back with the new
+  one, so `composer.json` requires it again, and the update uninstalls the old runtime package and installs the new one.
 
 - `public/index.php` is `replace` both ways, so an edited one is not rewritten: `add` and `remove` report
   `User-modified file skipped: "public/index.php".`, `vendor/bin/scaffold status` reports a `conflict`, and the server
@@ -397,30 +400,36 @@ When a worker layer comes or goes:
 docker compose down --rmi local
 vendor/bin/scaffold remove yii2-framework/starter-runtime --yes
 vendor/bin/scaffold prune --force
-# delete "@php docker/host-user.php" from scripts.post-install-cmd and scripts.post-update-cmd of composer.json
+composer update httpsoft/http-message yii2-extensions/franken-php    # a worker layer: the update `remove` names
 composer remove yii2-framework/starter-runtime
 ```
 
 `--rmi local` also removes the image Compose built for the project. `remove` takes the package out of `allowed-packages`
 and the layer out of `extra.scaffold.layer`; the files of the layer become orphans, and `prune --force` deletes the ones
-you did not edit. A worker layer gives `public/index.php` back to the starter and leaves its packages in `require`: take
-them out as in [Switching to another layer](#switching-to-another-layer). The application then runs with the PHP
+you did not edit. A worker layer gives `public/index.php` back to the starter. The application then runs with the PHP
 built-in server: `php -S localhost:8080 -t public public/router.php`.
 
-Known limitation of `php-forge/scaffold` 0.5.1: `scaffold remove` does not take back the scripts the layer contributed.
-It names them,
-`composer.json still holds "scripts.post-update-cmd", which "yii2-framework/starter-runtime" contributes; review it by hand.`,
-and leaves `@php docker/host-user.php` in `post-install-cmd` and `post-update-cmd`. Delete that entry from both lists of
-`composer.json` by hand after `scaffold remove`. Otherwise, once `prune` has deleted `docker/host-user.php`, every
-`composer install` and `composer update` ends with the code `1` and prints:
+`remove` also takes back what `add` wrote into `composer.json`, as `scaffold-lock.json` records it: the two
+`@php docker/host-user.php` entries, the requirements of a worker layer, and the sections and lists `add` created for
+them once they are empty. When the project left them as they were, `composer.json` is again the file it was before the
+`add`. What the project changed is left alone:
 
-```text
-Could not open input file: docker/host-user.php
-Script @php docker/host-user.php handling the post-update-cmd event returned with error code 1
-```
+- A value at a key that you changed, such as a constraint you raised, stays and is named:
+  `[scaffold] composer.json still holds "require.yii2-extensions/franken-php", which "yii2-framework/starter-runtime" contributes; review it by hand.`
+- A script entry that you changed, such as `@php docker/host-user.php compose.env`, is yours: it stays without a notice.
+  Delete it before the next Composer run, because `prune` deletes `docker/host-user.php`.
 
-`composer install` names the `post-install-cmd` event instead; where an executable named `docker` is on the `PATH`, the
-first line names the path Composer built from it, such as `/usr/bin/docker/host-user.php`.
+The requirements `remove` takes back leave their packages installed, so it prints `[scaffold] Updated composer.json.`
+without asking for `composer update --lock`, and its last line, on standard error, names the update that uninstalls
+them, as in the command block above.
+
+A layer added with `php-forge/scaffold` 0.5.1 has no record in `scaffold-lock.json`, so the first `remove` after the
+upgrade leaves its contributions and names each one with `... review it by hand.` Take them out by hand that once,
+before a Composer run and before you `add` a layer again (an `add` does not record what `composer.json` already holds):
+delete `@php docker/host-user.php` from `post-install-cmd` and `post-update-cmd`, and for a worker layer
+`composer remove httpsoft/http-message yii2-extensions/franken-php` (or `yii2-extensions/road-runner`). Otherwise, once
+`prune` has deleted `docker/host-user.php`, every `composer install` and `composer update` ends with the code `1` and
+`Could not open input file: docker/host-user.php`.
 
 `.gitignore` keeps the `.env` entry: `prune` deletes `.gitignore` only when it holds nothing but the lines of the layer,
 and keeps it otherwise (`Kept ".gitignore" (merged); it is yours now and no longer tracked.`). Delete `.env` and its
