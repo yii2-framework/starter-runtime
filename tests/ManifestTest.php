@@ -10,7 +10,6 @@ use yii2\framework\starter\runtime\tests\Provider\LayerProvider;
 use yii2\framework\starter\runtime\tests\Support\{FileTree, Json};
 
 use function array_keys;
-use function array_merge;
 use function array_values;
 use function dirname;
 use function is_array;
