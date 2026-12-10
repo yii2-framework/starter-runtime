@@ -32,7 +32,7 @@
     "require-dev": {
         "httpsoft/http-message": "^1.1",
         "php-forge/coding-standard": "^0.3",
-        "php-forge/scaffold": "^0.5",
+        "php-forge/scaffold": "^0.6",
         "phpstan/extension-installer": "^1.4",
         "phpstan/phpstan-phpunit": "^2.0",
         "phpstan/phpstan-strict-rules": "^2.0.3",
