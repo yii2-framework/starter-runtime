@@ -3,19 +3,26 @@
 # plain HTTP on port 8080 and passes every other request to the workers, which run `public/index.php`: each one boots
 # the application once and then answers request after request.
 #
-# `rr serve` reads it from the project root; `compose.yaml` runs the same command in the container.
+# `rr serve` reads it from the project root; `compose.yaml` runs the same command in the container. RoadRunner expands
+# the environment variables written as `${NAME:-default}` below: the address of the HTTP server, the address of the
+# status plugin, which the health check asks, the address of the RPC server, the seconds the plugins get to stop, the
+# mode of the log, and the public directory. They carry the names of the image `ghcr.io/yii2-extensions/road-runner` and
+# its defaults, except the mode of the log, text here and JSON lines there, so the file agrees with that image, which
+# always sets them, and works unchanged where nothing sets them, as on the host. Keep one `${NAME:-default}` per
+# value: RoadRunner 3.4 expands a value that also holds a plain `${NAME}` to an empty string.
 version: "3"
 
 # `rr reset` (restarts the workers) and `rr workers` reach the server here, from the same machine only.
 rpc:
-  listen: tcp://127.0.0.1:6001
+  listen: "${ROADRUNNER_RPC_ADDRESS:-tcp://127.0.0.1:6001}"
 
 server:
-  command: php public/index.php
+  # `./` keeps a public directory whose name starts with a hyphen from being read as an option of `php`.
+  command: "php ./${APP_PUBLIC_DIR:-public}/index.php"
   relay: pipes
 
 http:
-  address: 0.0.0.0:8080
+  address: "${ROADRUNNER_HTTP_ADDRESS:-0.0.0.0:8080}"
   access_logs: true
   # `headers` comes first, so its headers reach every answer, the files `static` serves included.
   middleware: [headers, static]
@@ -28,17 +35,23 @@ http:
   # RoadRunner compares in); every other request, a file without an extension included, goes to the workers, so a
   # forbidden file is never sent and Yii answers 404. A hidden file is refused only through its extension.
   static:
-    dir: public
+    dir: "${APP_PUBLIC_DIR:-public}"
     forbid: [.ds_store, .env, .gitignore, .htaccess, .php]
   # one worker per CPU core; each one is replaced after 1000 requests, the request limit of the FrankenPHP runner.
   pool:
     max_jobs: 1000
 
+# text lines for development by default; `production` writes JSON lines, the default of the image.
 logs:
-  mode: development
+  mode: "${ROADRUNNER_LOG_MODE:-development}"
   level: info
 
-# the health check of `compose.yaml` asks `/ready?plugin=http` here whether a worker is ready to answer, from the same
-# machine only; the requests to port 8080 and the application are not involved.
+# the health check of `compose.yaml` asks the status plugin here, for `/health?plugin=http` by default, whether a worker
+# is ready to answer, from the same machine only; the requests to the HTTP server and the application are not involved.
 status:
-  address: 127.0.0.1:2114
+  address: "${ROADRUNNER_STATUS_ADDRESS:-127.0.0.1:2114}"
+
+# seconds the plugins get to stop when RoadRunner shuts down. A request in flight still gets its answer, and RoadRunner
+# then exits with status 1; keep it a few seconds shorter than the stop timeout of Docker, 10 seconds by default.
+endure:
+  grace_period: "${ROADRUNNER_GRACE_PERIOD:-5}s"
