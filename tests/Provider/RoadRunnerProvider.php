@@ -39,7 +39,7 @@ final class RoadRunnerProvider
             ],
             '.rr.yaml server.command' => [
                 'layers/road-runner/.rr.yaml',
-                '  command: "php ./${APP_PUBLIC_DIR:-public}/index.php"',
+                '  command: "php -f ${APP_PUBLIC_DIR:-public}/index.php"',
             ],
             '.rr.yaml status.address' => [
                 'layers/road-runner/.rr.yaml',

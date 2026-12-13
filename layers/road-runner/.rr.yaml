@@ -17,8 +17,9 @@ rpc:
   listen: "${ROADRUNNER_RPC_ADDRESS:-tcp://127.0.0.1:6001}"
 
 server:
-  # `./` keeps a public directory whose name starts with a hyphen from being read as an option of `php`.
-  command: "php ./${APP_PUBLIC_DIR:-public}/index.php"
+  # `-f` names the script, so `php` reads a public directory that starts with a hyphen as a path, not as an option,
+  # and an absolute `APP_PUBLIC_DIR` keeps working.
+  command: "php -f ${APP_PUBLIC_DIR:-public}/index.php"
   relay: pipes
 
 http:
