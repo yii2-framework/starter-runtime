@@ -7,7 +7,8 @@
 # in `compose.override.yaml`, which Compose merges into this file and no layer ships. `APP_PORT` changes the port, which
 # only the loopback address of the host publishes. `APP_UID` and `APP_GID` must match the owner of the project, so PHP
 # can write `runtime/` and `public/assets/`: `docker/host-user.php` writes both into `.env` on every Composer install
-# and update.
+# and update. The `ROADRUNNER_*` variables and `HEALTHCHECK_PATH` below are read from `.env` or from the environment of
+# `docker compose` too, as settings: none of them holds a secret.
 services:
   app:
     build: docker/road-runner
@@ -16,10 +17,23 @@ services:
       # `config/modules/debug-runtime.php` lets the debugger answer the default gateway it reads from this route table,
       # the address the requests to the published port come from; each worker reads it once, when it starts.
       DEBUG_ROUTE_TABLE: /proc/net/route
+      # read by `.rr.yaml` and by the health check, with the defaults of both, those of the image
+      # `ghcr.io/yii2-extensions/road-runner`: the address of the HTTP server (a port other than 8080 needs the same
+      # port at the end of the `ports` entry, through `compose.override.yaml`), the address of the status plugin, the
+      # address of the RPC server, the seconds the plugins get to stop, the mode of the log (text here, where the image
+      # defaults to JSON lines with `production`), and what the health check asks the status plugin for.
+      ROADRUNNER_HTTP_ADDRESS: "${ROADRUNNER_HTTP_ADDRESS:-0.0.0.0:8080}"
+      ROADRUNNER_STATUS_ADDRESS: "${ROADRUNNER_STATUS_ADDRESS:-127.0.0.1:2114}"
+      ROADRUNNER_RPC_ADDRESS: "${ROADRUNNER_RPC_ADDRESS:-tcp://127.0.0.1:6001}"
+      ROADRUNNER_GRACE_PERIOD: "${ROADRUNNER_GRACE_PERIOD:-5}"
+      ROADRUNNER_LOG_MODE: "${ROADRUNNER_LOG_MODE:-development}"
+      HEALTHCHECK_PATH: "${HEALTHCHECK_PATH:-/health?plugin=http}"
     healthcheck:
-      # the status plugin of RoadRunner answers 200 once a worker is ready (`status` in `.rr.yaml`). The first probe
-      # runs a second after the start; failures count after 30 seconds.
-      test: curl --fail --silent --show-error --output /dev/null "http://127.0.0.1:2114/ready?plugin=http"
+      # the status plugin of RoadRunner answers 200 to `/health?plugin=http` once a worker is ready, also while every
+      # worker is busy, and 503 while none is. The shell of the container reads both variables (`$$` keeps Compose
+      # from replacing them), so the check asks where `.rr.yaml` puts the plugin. The first probe runs a second after
+      # the start; failures count after 30 seconds.
+      test: curl --fail --silent --show-error --output /dev/null "http://$${ROADRUNNER_STATUS_ADDRESS:-127.0.0.1:2114}$${HEALTHCHECK_PATH:-/health?plugin=http}"
       interval: 10s
       timeout: 3s
       retries: 3

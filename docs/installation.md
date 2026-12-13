@@ -212,13 +212,13 @@ RoadRunner with PHP CLI, in one container: RoadRunner serves the files under `pu
 its workers, PHP processes that run `public/index.php`; each one builds the application once and then answers request
 after request with it. RoadRunner starts one worker per CPU core.
 
-| Destination                     | Mode      | Note                                                                                                                                                                                                       |
-| ------------------------------- | --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `.rr.yaml`                      | `replace` | HTTP on port 8080 with the `headers` and `static` middleware and an access log, workers that run `php public/index.php` over pipes, `max_jobs: 1000`, RPC on `127.0.0.1:6001`, status on `127.0.0.1:2114`. |
-| `compose.yaml`                  | `replace` | Service `app`: builds `docker/road-runner`, runs `rr serve`, maps `APP_PORT` to port 8080.                                                                                                                 |
-| `config/container/runtime.php`  | `replace` | The PSR-17 factories of `httpsoft/http-message` and the RoadRunner worker, created by a closure when the runner asks for it; `config/web.php` merges them into `container`.                                |
-| `docker/road-runner/Dockerfile` | `replace` | `php:8.5-cli` with the `rr` binary of `ghcr.io/roadrunner-server/roadrunner:3`, intl, sockets, `php.ini-development`, and `display_errors = stderr`.                                                       |
-| `public/index.php`              | `replace` | Takes the place of the entry script of the starter: builds `yii2\extensions\psrbridge\http\Application` from `config/web.php` and runs `yii2\extensions\roadrunner\RoadRunner`.                            |
+| Destination                     | Mode      | Note                                                                                                                                                                                                                                                        |
+| ------------------------------- | --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `.rr.yaml`                      | `replace` | HTTP with the `headers` and `static` middleware and an access log, workers that run `php public/index.php` over pipes, `max_jobs: 1000`, RPC, the status plugin, a stop period and a text log; addresses, period and log mode from [variables](#variables). |
+| `compose.yaml`                  | `replace` | Service `app`: builds `docker/road-runner`, runs `rr serve`, passes the [variables](#variables) to the container, maps `APP_PORT` to port 8080.                                                                                                             |
+| `config/container/runtime.php`  | `replace` | The PSR-17 factories of `httpsoft/http-message` and the RoadRunner worker, created by a closure when the runner asks for it; `config/web.php` merges them into `container`.                                                                                 |
+| `docker/road-runner/Dockerfile` | `replace` | `php:8.5-cli` with the `rr` binary of `ghcr.io/roadrunner-server/roadrunner:3`, intl, sockets, `php.ini-development`, and `display_errors = stderr`.                                                                                                        |
+| `public/index.php`              | `replace` | Takes the place of the entry script of the starter: builds `yii2\extensions\psrbridge\http\Application` from `config/web.php` and runs `yii2\extensions\roadrunner\RoadRunner`.                                                                             |
 
 `add` writes `yii2-extensions/road-runner` `^0.5` and `httpsoft/http-message` `^1.1` into `require`; Composer installs
 `yii2-extensions/psr-bridge` and the PHP side of RoadRunner with them. The `rr` binary comes from the official
@@ -230,6 +230,29 @@ loads for example, stops RoadRunner with `validation failed on the message sent 
 
 Without Docker, obtain the `rr` binary as the [installation guide][road-runner-install] of `yii2-extensions/road-runner`
 describes, and run `rr serve` from the project root with a PHP that has the intl and sockets extensions.
+
+#### Variables
+
+`.rr.yaml` reads its addresses, its stop period, the mode of its log and the public directory from environment
+variables, written as `${NAME:-default}`, which RoadRunner expands. They carry the names of the image
+`ghcr.io/yii2-extensions/road-runner` and its defaults, except the mode of the log, and that image always sets them, so
+the file agrees with that image and serves unchanged where nothing sets them, as with `rr serve` on the host.
+`compose.yaml` passes the first six to the container, from `.env` or from the environment of `docker compose`, and its
+health check reads the same two RoadRunner reads for the status plugin, so a changed value moves both:
+
+| Variable                    | Default                | Read by                                                                                                                                                                          |
+| --------------------------- | ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ROADRUNNER_HTTP_ADDRESS`   | `0.0.0.0:8080`         | `http.address`. The `ports` entry keeps port 8080 of the container: for another port, also replace it in `compose.override.yaml` with `ports: !override [...]`.                  |
+| `ROADRUNNER_STATUS_ADDRESS` | `127.0.0.1:2114`       | `status.address` and the health check, which connects to it with `curl`: give a host the container reaches, such as `127.0.0.1`.                                                 |
+| `ROADRUNNER_RPC_ADDRESS`    | `tcp://127.0.0.1:6001` | `rpc.listen`, which the workers, `rr reset` and `rr workers` use.                                                                                                                |
+| `ROADRUNNER_GRACE_PERIOD`   | `5`                    | `endure.grace_period`, in seconds. A request in flight still gets its answer when it takes longer, and RoadRunner then exits with `1`; keep it below the 10-second stop timeout. |
+| `ROADRUNNER_LOG_MODE`       | `development`          | `logs.mode`: text lines; `production` writes JSON lines, the default of the image.                                                                                               |
+| `HEALTHCHECK_PATH`          | `/health?plugin=http`  | The health check: what it asks the status plugin for. See [Health checks](#health-checks).                                                                                       |
+| `APP_PUBLIC_DIR`            | `public`               | `server.command` and `http.static.dir` of `.rr.yaml`. `compose.yaml` does not pass it: the layer writes `public/index.php` and the starter `public/`, so it stays `public`.      |
+
+They are settings: `.env` and the environment carry no key, password or token for the layers. Keep one
+`${NAME:-default}` in a value you write into `.rr.yaml`: RoadRunner 3.4 expands a value that also holds a plain
+`${NAME}` to an empty string.
 
 ## What the server configuration does
 
@@ -271,11 +294,11 @@ Left to you:
 Every `compose.yaml` declares a health check, so `docker compose up --detach --wait` returns once the server answers and
 `docker compose ps` shows `healthy`. The probe runs inside the container and never reaches the application:
 
-| Layer                                         | Probe                                                                                                                                    |
-| --------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| `apache`, `franken-php`, `franken-php-worker` | `http://127.0.0.1:8080/.healthz`, answered with 204 by Apache or Caddy on the port that serves the application.                          |
-| `nginx`                                       | Service `web`: `http://127.0.0.1/.healthz`, answered with 204 by nginx. Service `app`: PHP-FPM accepts a connection on port 9000.        |
-| `road-runner`                                 | `http://127.0.0.1:2114/ready?plugin=http`, the status plugin of RoadRunner: 200 once a worker is ready, also while every worker is busy. |
+| Layer                                         | Probe                                                                                                                                                                                                   |
+| --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `apache`, `franken-php`, `franken-php-worker` | `http://127.0.0.1:8080/.healthz`, answered with 204 by Apache or Caddy on the port that serves the application.                                                                                         |
+| `nginx`                                       | Service `web`: `http://127.0.0.1/.healthz`, answered with 204 by nginx. Service `app`: PHP-FPM accepts a connection on port 9000.                                                                       |
+| `road-runner`                                 | `HEALTHCHECK_PATH` on `ROADRUNNER_STATUS_ADDRESS`, by default `http://127.0.0.1:2114/health?plugin=http`, the status plugin of RoadRunner: 200 once a worker is ready, also while every worker is busy. |
 
 - A request through `public/index.php` would run the application for every probe: in `dev` the debugger keeps a record
   of each request and only the last 50, so a probe every ten seconds would push your own requests out of its history.
@@ -284,6 +307,10 @@ Every `compose.yaml` declares a health check, so `docker compose up --detach --w
 - Under `franken-php-worker` Caddy opens the port once the workers have started, and under `road-runner` the status
   plugin reports ready once a worker has. Under both, an entry script that fails while it starts stops the container,
   and `--wait` fails within seconds.
+- Under `road-runner`, `/health?plugin=http` answers 503 while no worker can serve, for example when the workers fail
+  after a restart. `HEALTHCHECK_PATH=/ready?plugin=http` asks for an idle worker instead and answers 503 whenever every
+  worker is busy, so a container whose workers stay busy through three probes in a row turns unhealthy; the layer does
+  not ask for it.
 - The FrankenPHP image ships its own check, which reads the admin endpoint 30 seconds after the start, and the admin
   endpoint answers before the workers have started; the layers replace it.
 - Timings, the same in every layer: the first probe runs one second after the start and then every second
