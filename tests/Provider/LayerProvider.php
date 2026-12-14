@@ -253,10 +253,7 @@ final class LayerProvider
             'road-runner to franken-php-worker' => [
                 'road-runner',
                 'franken-php-worker',
-                [
-                    '.rr.yaml',
-                    'docker/road-runner/Dockerfile',
-                ],
+                ['.rr.yaml'],
                 $files['franken-php-worker'],
             ],
             'road-runner to nginx' => [
@@ -265,7 +262,6 @@ final class LayerProvider
                 [
                     '.rr.yaml',
                     'config/container/runtime.php',
-                    'docker/road-runner/Dockerfile',
                 ],
                 $files['nginx'],
             ],
@@ -303,7 +299,6 @@ final class LayerProvider
                     'config/container/runtime.php',
                     'config/modules/debug-runtime.php',
                     'docker/host-user.php',
-                    'docker/road-runner/Dockerfile',
                 ],
             ],
         ];
@@ -389,7 +384,6 @@ final class LayerProvider
                 '.rr.yaml' => 'layers/road-runner/.rr.yaml',
                 'compose.yaml' => 'layers/road-runner/compose.yaml',
                 'config/container/runtime.php' => 'layers/road-runner/config/container/runtime.php',
-                'docker/road-runner/Dockerfile' => 'layers/road-runner/docker/road-runner/Dockerfile',
                 'public/index.php' => 'layers/road-runner/public/index.php',
             ],
         ];

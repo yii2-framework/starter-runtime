@@ -41,9 +41,10 @@ layers, and a project takes one of them:
 `scaffold.json` declares everything a layer brings, so nothing about it is written anywhere else. Every layer:
 
 - extends the starter, so it is applied after the base application;
-- writes the server configuration and a `compose.yaml` that builds the image and serves the application at
-  `http://127.0.0.1:8080`, published on the loopback address of the host only, with the project mounted in the
-  container;
+- writes the server configuration and a `compose.yaml` that serves the application at `http://127.0.0.1:8080`, published
+  on the loopback address of the host only, with the project mounted in the container: `road-runner` runs the published
+  image [`ghcr.io/yii2-extensions/road-runner`][image], which `APP_IMAGE` can replace, and the other layers build their
+  image from an official one;
 - declares a health check that turns the container healthy about a second after the server answers, so
   `docker compose up --detach --wait` returns once the application can be opened;
 - runs PHP as the owner of the project: `docker/host-user.php`, which Composer runs after every install and update,
@@ -86,9 +87,10 @@ docker compose up --detach --wait
 ```
 
 The [installation guide](https://github.com/yii2-framework/starter-runtime/blob/main/docs/installation.md) lists the
-files of each layer, the Docker versions the health checks need, how to change the port and the user, how the debugger
-is reached, how to work with a worker during development, and how to switch to another layer or take it out again;
-`vendor/bin/scaffold remove` takes back what `add` wrote into `composer.json`.
+files of each layer, the Docker versions the health checks need, the image of `road-runner` and how to build your own,
+how to change the port and the user, how the debugger is reached, how to work with a worker during development, and how
+to switch to another layer or take it out again; `vendor/bin/scaffold remove` takes back what `add` wrote into
+`composer.json`.
 
 ## Documentation
 
@@ -140,6 +142,7 @@ The hosted documentation covers Yii 22.0. If it does not match the installed rev
 
 [![License](https://img.shields.io/badge/License-BSD--3--Clause-brightgreen.svg?style=for-the-badge&logo=opensourceinitiative&logoColor=white&labelColor=555555)](LICENSE)
 
+[image]: https://github.com/yii2-extensions/docker-images
 [psr-bridge]: https://github.com/yii2-extensions/psr-bridge
 [scaffold]: https://github.com/php-forge/scaffold
 [starter]: https://github.com/yii2-framework/starter

@@ -3,13 +3,13 @@
 # plain HTTP on port 8080 and passes every other request to the workers, which run `public/index.php`: each one boots
 # the application once and then answers request after request.
 #
-# `rr serve` reads it from the project root; `compose.yaml` runs the same command in the container. RoadRunner expands
-# the environment variables written as `${NAME:-default}` below: the address of the HTTP server, the address of the
-# status plugin, which the health check asks, the address of the RPC server, the seconds the plugins get to stop, the
-# mode of the log, and the public directory. They carry the names of the image `ghcr.io/yii2-extensions/road-runner` and
-# its defaults, except the mode of the log, text here and JSON lines there, so the file agrees with that image, which
-# always sets them, and works unchanged where nothing sets them, as on the host. Keep one `${NAME:-default}` per
-# value: RoadRunner 3.4 expands a value that also holds a plain `${NAME}` to an empty string.
+# `rr serve` reads it from the project root; the image `ghcr.io/yii2-extensions/road-runner`, which `compose.yaml`
+# runs, starts RoadRunner with it. RoadRunner expands the environment variables written as `${NAME:-default}` below:
+# the address of the HTTP server, the address of the status plugin, which the health check asks, the address of the RPC
+# server, the seconds the plugins get to stop, the mode of the log, and the public directory. They carry the names of
+# that image and its defaults, except the mode of the log, text here and JSON lines there, so the file agrees with the
+# image, which always sets them, and works unchanged where nothing sets them, as on the host. Keep one
+# `${NAME:-default}` per value: RoadRunner 3.4 expands a value that also holds a plain `${NAME}` to an empty string.
 version: "3"
 
 # `rr reset` (restarts the workers) and `rr workers` reach the server here, from the same machine only.
@@ -47,7 +47,7 @@ logs:
   mode: "${ROADRUNNER_LOG_MODE:-development}"
   level: info
 
-# the health check of `compose.yaml` asks the status plugin here, for `/health?plugin=http` by default, whether a worker
+# the health check of the image asks the status plugin here, for `/health?plugin=http` by default, whether a worker
 # is ready to answer, from the same machine only; the requests to the HTTP server and the application are not involved.
 status:
   address: "${ROADRUNNER_STATUS_ADDRESS:-127.0.0.1:2114}"

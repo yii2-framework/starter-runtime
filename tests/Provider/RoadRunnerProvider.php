@@ -14,7 +14,7 @@ final class RoadRunnerProvider
     /**
      * @return array<string, array{string, string}>
      */
-    public static function variableLines(): array
+    public static function settingLines(): array
     {
         return [
             '.rr.yaml endure.grace_period' => [
@@ -45,9 +45,17 @@ final class RoadRunnerProvider
                 'layers/road-runner/.rr.yaml',
                 '  address: "${ROADRUNNER_STATUS_ADDRESS:-127.0.0.1:2114}"',
             ],
+            'compose.yaml environment COMPOSER_HOME' => [
+                'layers/road-runner/compose.yaml',
+                '      COMPOSER_HOME: /tmp/.composer',
+            ],
             'compose.yaml environment HEALTHCHECK_PATH' => [
                 'layers/road-runner/compose.yaml',
                 '      HEALTHCHECK_PATH: "${HEALTHCHECK_PATH:-/health?plugin=http}"',
+            ],
+            'compose.yaml environment HOME' => [
+                'layers/road-runner/compose.yaml',
+                '      HOME: /tmp',
             ],
             'compose.yaml environment ROADRUNNER_GRACE_PERIOD' => [
                 'layers/road-runner/compose.yaml',
@@ -69,10 +77,17 @@ final class RoadRunnerProvider
                 'layers/road-runner/compose.yaml',
                 '      ROADRUNNER_STATUS_ADDRESS: "${ROADRUNNER_STATUS_ADDRESS:-127.0.0.1:2114}"',
             ],
-            'compose.yaml health check' => [
+            'compose.yaml environment SKIP_COMPOSER_INSTALL' => [
                 'layers/road-runner/compose.yaml',
-                '      test: curl --fail --silent --show-error --output /dev/null '
-                . '"http://$${ROADRUNNER_STATUS_ADDRESS:-127.0.0.1:2114}$${HEALTHCHECK_PATH:-/health?plugin=http}"',
+                '      SKIP_COMPOSER_INSTALL: "${SKIP_COMPOSER_INSTALL:-true}"',
+            ],
+            'compose.yaml environment XDEBUG_MODE' => [
+                'layers/road-runner/compose.yaml',
+                '      XDEBUG_MODE: "${XDEBUG_MODE:-off}"',
+            ],
+            'compose.yaml image' => [
+                'layers/road-runner/compose.yaml',
+                '    image: "${APP_IMAGE:-ghcr.io/yii2-extensions/road-runner:8.5-debian-dev}"',
             ],
         ];
     }
