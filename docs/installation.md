@@ -171,7 +171,7 @@ mod_rewrite, Apache answers 500 and its error log names the directive it does no
 | Variable                      | Default                                         | Image default | Read by                                                                                                                                                                                                                                                                           |
 | ----------------------------- | ----------------------------------------------- | ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `APP_IMAGE`                   | `ghcr.io/yii2-extensions/apache:8.5-debian-dev` |               | `image` of `compose.yaml`; see [Published images](#published-images).                                                                                                                                                                                                             |
-| `APACHE_HTTP_PORT`            | `8080`                                          | `80`          | The port Apache listens on and the health check asks, the port of the other layers. The `ports` entry keeps port 8080 of the container: for another port, also replace it in `compose.override.yaml` with `ports: !override [...]`.                                               |
+| `APACHE_HTTP_PORT`            | `8080`                                          | `80`          | The port Apache listens on and the health check asks, the port of the other layers. The `ports` entry keeps port 8080 of the container: for another port, also replace it in `compose.override.yaml` with `ports: !override [...]`, which needs Compose `2.24.4` or later.        |
 | `APACHE_SSL_ENABLED`          | `false`                                         | `true`        | `true` also serves HTTPS on `APACHE_HTTPS_PORT` (443), with a self-signed certificate the image generates at every start, until you mount your own (`SSL_CERT_FILE`, `SSL_KEY_FILE`); publish that port in `compose.override.yaml` too. With `false` no certificate is generated. |
 | `APACHE_STATIC_CACHE_MAX_AGE` | `0`                                             | `31536000`    | Seconds browsers may keep images, CSS and fonts without asking again. See [Cache of static files](#cache-of-static-files).                                                                                                                                                        |
 | `ENABLE_HEALTH_ENDPOINT`      | `false`                                         | `true`        | `true` answers `HEALTHCHECK_PATH`, `/health` by default, with a JSON document of the image before the application; with `false` the path reaches the application, as the `/health` route of the frontend layers of `starter-frontend` needs.                                      |
@@ -195,15 +195,13 @@ frontend layers keep their names when they change, as do the files Yii publishes
 them in place, so browsers must ask again at every use to get a changed file at once. `31536000`, one year, suits file
 names that change with their content.
 
-- With `0`, an unchanged image or font is answered with `304 Not Modified` and no body. A stylesheet or an SVG image
-  comes again in full, compressed, at every page view: Apache adds `-br` or `-gzip` to the `ETag` of a compressed answer
-  and does not match it when the browser asks again.
-- JavaScript files get no lifetime at all, whatever the variable says: Apache serves them as `text/javascript`, which
-  the list of the image does not name, so browsers apply their own heuristics, as they did for every file under the
-  earlier `apache` layer. A browser may then reuse a changed script for a while; reload without the cache to get it.
+- With `0`, an unchanged file is answered with `304 Not Modified` and no body, compressed files such as stylesheets and
+  SVG images included.
+- JavaScript files follow the variable like stylesheets.
 - The image reads the variable from release `v2.9.0` of `yii2-extensions/docker-images`. An image built before that
   release, a tag frozen at `v2.8.0` or a rolling tag pulled before `v2.9.0` came out, ignores it and gives images, CSS
-  and fonts one year; `docker compose pull` fetches the current build of a rolling tag. The entrypoint logs
+  and fonts one year, gives JavaScript files no lifetime and answers a compressed file in full when the browser asks
+  again; `docker compose pull` fetches the current build of a rolling tag. The entrypoint logs
   `Browsers revalidate images, CSS and fonts on every use (APACHE_STATIC_CACHE_MAX_AGE=0)` when it reads the value.
 
 #### PHP settings of `apache`
@@ -226,11 +224,11 @@ PHP-FPM takes its settings from the `PHP_*` variables of the image, set for each
 | OPcache, `dev` variant   | checks the files at every request                                           | checks them every two seconds        |
 
 - **Errors.** `PHP_DISPLAY_ERRORS=1` shows an error raised before the application handles errors, in `config/web.php`
-  for example, in the answer, as before. The image sets `display_errors` as an administrator value, which the
-  application cannot change, while Yii turns it off once its error handler runs: a fatal error inside the application,
-  memory exhausted for example, is then shown twice, by PHP and by the error page of Yii, and answered with 200 instead
-  of 500. With `PHP_DISPLAY_ERRORS=0` the error page of Yii shows such errors alone, with 500, and an error raised
-  before the error handler of Yii reaches only the log.
+  for example, in the answer, as before. Yii turns the display off once its error handler runs, so an error inside the
+  application, a fatal one included, is shown once, by the error page of Yii, and answered with 500. An image built
+  before release `v2.9.0` of `yii2-extensions/docker-images` does not let the application turn it off: there a fatal
+  error is shown twice, by PHP and by Yii, and answered with 200, unless `PHP_DISPLAY_ERRORS=0`, with which an error
+  raised before the error handler of Yii reaches only the log.
 - **Xdebug.** Yii decides whether to read the stack from Xdebug by the mode in the settings of PHP, which say `develop`
   whatever `XDEBUG_MODE` says. With `XDEBUG_MODE=off`, Xdebug then warns, and the warning, shown in the answer, breaks
   the error page of Yii for every PHP warning or notice of the application: the page answers 200 with
@@ -269,13 +267,14 @@ image, follow [Building the image locally](#building-the-image-locally).
 What changes for the application, besides the [PHP settings](#php-settings-of-apache):
 
 - **Answers.** An existing directory without an index file, such as `/assets/`, answers 403 instead of the 404 of Yii; a
-  path after the entry script, such as `/index.php/site/about`, answers 403 (`Access denied.` from PHP-FPM) instead of
-  the page; a file named `composer.json`, `yii` or `*.bak`, among others the image refuses by name, answers 403 when it
-  is under `public/`. Every other row of [What the server configuration does](#what-the-server-configuration-does) stays
-  as it was.
+  path after the entry script, such as `/index.php/site/about`, answers the page, as before (an image built before
+  release `v2.9.0` of `yii2-extensions/docker-images` answers 403 there); a file named `composer.json`, `yii` or
+  `*.bak`, among others the image refuses by name, answers 403 when it is under `public/`. Every other row of
+  [What the server configuration does](#what-the-server-configuration-does) stays as it was.
 - **Trailing slash.** A path that ends with `/` and is not a directory, such as `/site/about/`, is redirected with 301
-  to the path without it. A browser repeats a redirected `POST` as a `GET`, without the form; the starter writes no such
-  URL.
+  to the path without it, for `GET` and `HEAD`; any other method reaches the application as it was sent. An image built
+  before release `v2.9.0` also redirects a `POST`, which a browser then repeats as a `GET`, without the form; the
+  starter writes no such URL.
 - **Query strings.** A query string that holds `<script` or `<iframe`, `GLOBALS=`, `_REQUEST=`, `base64_encode(...)` or
   `base64_decode(...)`, `proc/self/environ` or `mosConfig_` is refused with 403 before the application. The pages, the
   pagination and sorting of the users grid, the login and the debugger of the starter use none of them.
@@ -404,18 +403,18 @@ serves unchanged where nothing sets them, as with `rr serve` on the host. `compo
 and the settings below them to the container, from `.env` or from the environment of `docker compose`; the health check
 of the image reads the same two RoadRunner reads for the status plugin, so a changed value moves both:
 
-| Variable                    | Default                                              | Read by                                                                                                                                                                          |
-| --------------------------- | ---------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `APP_IMAGE`                 | `ghcr.io/yii2-extensions/road-runner:8.5-debian-dev` | `image` of `compose.yaml`; see [Published images](#published-images).                                                                                                            |
-| `ROADRUNNER_HTTP_ADDRESS`   | `0.0.0.0:8080`                                       | `http.address`. The `ports` entry keeps port 8080 of the container: for another port, also replace it in `compose.override.yaml` with `ports: !override [...]`.                  |
-| `ROADRUNNER_STATUS_ADDRESS` | `127.0.0.1:2114`                                     | `status.address` and the health check, which asks a wildcard host such as `0.0.0.0` on loopback.                                                                                 |
-| `ROADRUNNER_RPC_ADDRESS`    | `tcp://127.0.0.1:6001`                               | `rpc.listen`, which the workers, `rr reset` and `rr workers` use.                                                                                                                |
-| `ROADRUNNER_GRACE_PERIOD`   | `5`                                                  | `endure.grace_period`, in seconds. A request in flight still gets its answer when it takes longer, and RoadRunner then exits with `1`; keep it below the 10-second stop timeout. |
-| `ROADRUNNER_LOG_MODE`       | `development`                                        | `logs.mode`: text lines; `production` writes JSON lines, the default of the image.                                                                                               |
-| `HEALTHCHECK_PATH`          | `/health?plugin=http`                                | The health check: what it asks the status plugin for. See [Health checks](#health-checks).                                                                                       |
-| `SKIP_COMPOSER_INSTALL`     | `true`                                               | The entrypoint of the image: `false` runs `composer install` in the container when `vendor/` is missing, with the scripts of the project.                                        |
-| `XDEBUG_MODE`               | `off`                                                | Xdebug, in the `dev` and `full` variants: `debug`, `coverage` or another mode turns it on.                                                                                       |
-| `APP_PUBLIC_DIR`            | `public`                                             | `server.command` and `http.static.dir` of `.rr.yaml`. `compose.yaml` does not pass it: the layer writes `public/index.php` and the starter `public/`, so it stays `public`.      |
+| Variable                    | Default                                              | Read by                                                                                                                                                                                                |
+| --------------------------- | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `APP_IMAGE`                 | `ghcr.io/yii2-extensions/road-runner:8.5-debian-dev` | `image` of `compose.yaml`; see [Published images](#published-images).                                                                                                                                  |
+| `ROADRUNNER_HTTP_ADDRESS`   | `0.0.0.0:8080`                                       | `http.address`. The `ports` entry keeps port 8080 of the container: for another port, also replace it in `compose.override.yaml` with `ports: !override [...]`, which needs Compose `2.24.4` or later. |
+| `ROADRUNNER_STATUS_ADDRESS` | `127.0.0.1:2114`                                     | `status.address` and the health check, which asks a wildcard host such as `0.0.0.0` on loopback.                                                                                                       |
+| `ROADRUNNER_RPC_ADDRESS`    | `tcp://127.0.0.1:6001`                               | `rpc.listen`, which the workers, `rr reset` and `rr workers` use.                                                                                                                                      |
+| `ROADRUNNER_GRACE_PERIOD`   | `5`                                                  | `endure.grace_period`, in seconds. A request in flight still gets its answer when it takes longer, and RoadRunner then exits with `1`; keep it below the 10-second stop timeout.                       |
+| `ROADRUNNER_LOG_MODE`       | `development`                                        | `logs.mode`: text lines; `production` writes JSON lines, the default of the image.                                                                                                                     |
+| `HEALTHCHECK_PATH`          | `/health?plugin=http`                                | The health check: what it asks the status plugin for. See [Health checks](#health-checks).                                                                                                             |
+| `SKIP_COMPOSER_INSTALL`     | `true`                                               | The entrypoint of the image: `false` runs `composer install` in the container when `vendor/` is missing, with the scripts of the project.                                                              |
+| `XDEBUG_MODE`               | `off`                                                | Xdebug, in the `dev` and `full` variants: `debug`, `coverage` or another mode turns it on.                                                                                                             |
+| `APP_PUBLIC_DIR`            | `public`                                             | `server.command` and `http.static.dir` of `.rr.yaml`. `compose.yaml` does not pass it: the layer writes `public/index.php` and the starter `public/`, so it stays `public`.                            |
 
 The image checks the RoadRunner variables at the start and stops the container with a remedy for an address that is not
 `host:port`, the same address for HTTP and the status plugin, a grace period that is not a positive number of seconds,
@@ -465,7 +464,7 @@ and `linux/arm64`. Set `APP_IMAGE` in `.env`, or in the environment, to run anot
   services:
     app:
       environment:
-        XDEBUG_MODE: debug
+        XDEBUG_MODE: develop,debug # road-runner: debug alone is enough
         XDEBUG_CONFIG: "client_host=host.docker.internal client_port=9003"
         PHP_FPM_REQUEST_TIMEOUT: 0 # apache only
       extra_hosts:
