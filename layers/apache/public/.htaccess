@@ -1,22 +1,24 @@
-# Routing and access rules of the `apache` layer of yii2-framework/starter-runtime.
+# Access rules of the `apache` layer of yii2-framework/starter-runtime.
 #
-# Apache reads this file when the virtual host allows `AllowOverride FileInfo` for `public/`; it needs mod_rewrite and
-# mod_headers. Neither is wrapped in `<IfModule>`: without one of them Apache answers 500 and names the missing
-# directive in its error log, instead of serving the application without these rules.
+# The image `ghcr.io/yii2-extensions/apache` serves `public/` with `AllowOverride All` and its own rules for the
+# directory: it sends every path that is neither a file nor a directory to `index.php`, refuses some query strings,
+# redirects a path with a trailing slash, refuses hidden files and other files by name, and adds the security headers.
+# This file adds what those rules leave open, and needs mod_rewrite only. It is not wrapped in `<IfModule>`: without
+# the module Apache answers 500 and names the missing directive in its error log, instead of serving the application
+# without these rules.
 
 RewriteEngine On
 
-# refuse hidden files and directories, such as `.htaccess` or `.git`; `/.well-known/` stays reachable.
+# run the rules of the image after these; without this line the rules of this file would replace them.
+RewriteOptions Inherit
+
+# the application answers at the root of the site, so the redirects of the inherited rules start there.
+RewriteBase /
+
+# refuse hidden files and directories, such as `.htaccess` or `.git`: the image refuses a hidden file by its name, but
+# serves the files of a hidden directory. `/.well-known/` stays reachable.
 RewriteRule (^|/)\.(?!well-known(/|$)) - [F]
 
-# refuse every PHP file but the entry script, also with a path after the file name.
+# refuse every PHP file but the entry script, also with a path after the file name: the image runs any PHP file that
+# exists, such as `router.php`.
 RewriteRule ^(?!index\.php(/|$)).*\.php(/|$) - [F]
-
-# serve a file that exists; send every other request, directories included, to the entry script.
-RewriteCond %{REQUEST_FILENAME} -f
-RewriteRule ^ - [L]
-RewriteRule ^ index.php [L]
-
-Header always set Referrer-Policy "strict-origin-when-cross-origin"
-Header always set X-Content-Type-Options "nosniff"
-Header always set X-Frame-Options "SAMEORIGIN"

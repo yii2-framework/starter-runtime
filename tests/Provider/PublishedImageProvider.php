@@ -1,0 +1,194 @@
+<?php
+
+declare(strict_types=1);
+
+namespace yii2\framework\starter\runtime\tests\Provider;
+
+use yii2\framework\starter\runtime\tests\PublishedImageTest;
+
+/**
+ * Data provider for {@see PublishedImageTest} test cases.
+ */
+final class PublishedImageProvider
+{
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function composeFiles(): array
+    {
+        return [
+            'apache' => ['layers/apache/compose.yaml'],
+            'road-runner' => ['layers/road-runner/compose.yaml'],
+        ];
+    }
+
+    /**
+     * @return array<string, array{string, string}>
+     */
+    public static function settingLines(): array
+    {
+        return [
+            ...self::apacheLines(),
+            ...self::roadRunnerLines(),
+        ];
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function variableFiles(): array
+    {
+        return [
+            'apache compose.yaml' => ['layers/apache/compose.yaml'],
+            'road-runner .rr.yaml' => ['layers/road-runner/.rr.yaml'],
+            'road-runner compose.yaml' => ['layers/road-runner/compose.yaml'],
+        ];
+    }
+
+    /**
+     * @return array<string, array{string, string}>
+     */
+    private static function apacheLines(): array
+    {
+        $file = 'layers/apache/compose.yaml';
+
+        return [
+            'apache compose.yaml environment APACHE_HTTP_PORT' => [
+                $file,
+                '      APACHE_HTTP_PORT: "${APACHE_HTTP_PORT:-8080}"',
+            ],
+            'apache compose.yaml environment APACHE_SSL_ENABLED' => [
+                $file,
+                '      APACHE_SSL_ENABLED: "${APACHE_SSL_ENABLED:-false}"',
+            ],
+            'apache compose.yaml environment APACHE_STATIC_CACHE_MAX_AGE' => [
+                $file,
+                '      APACHE_STATIC_CACHE_MAX_AGE: "${APACHE_STATIC_CACHE_MAX_AGE:-0}"',
+            ],
+            'apache compose.yaml environment APP_BASE_DIR' => [
+                $file,
+                '      APP_BASE_DIR: /app',
+            ],
+            'apache compose.yaml environment APP_PUBLIC_DIR' => [
+                $file,
+                '      APP_PUBLIC_DIR: public',
+            ],
+            'apache compose.yaml environment COMPOSER_HOME' => [
+                $file,
+                '      COMPOSER_HOME: /tmp/.composer',
+            ],
+            'apache compose.yaml environment ENABLE_HEALTH_ENDPOINT' => [
+                $file,
+                '      ENABLE_HEALTH_ENDPOINT: "${ENABLE_HEALTH_ENDPOINT:-false}"',
+            ],
+            'apache compose.yaml environment HOME' => [
+                $file,
+                '      HOME: /tmp',
+            ],
+            'apache compose.yaml environment PHP_DISPLAY_ERRORS' => [
+                $file,
+                '      PHP_DISPLAY_ERRORS: "${PHP_DISPLAY_ERRORS:-1}"',
+            ],
+            'apache compose.yaml environment SKIP_COMPOSER_INSTALL' => [
+                $file,
+                '      SKIP_COMPOSER_INSTALL: "${SKIP_COMPOSER_INSTALL:-true}"',
+            ],
+            'apache compose.yaml environment XDEBUG_MODE' => [
+                $file,
+                '      XDEBUG_MODE: "${XDEBUG_MODE:-develop}"',
+            ],
+            'apache compose.yaml image' => [
+                $file,
+                '    image: "${APP_IMAGE:-ghcr.io/yii2-extensions/apache:8.5-debian-dev}"',
+            ],
+            'apache compose.yaml ports' => [
+                $file,
+                '      - "127.0.0.1:${APP_PORT:-8080}:8080"',
+            ],
+        ];
+    }
+
+    /**
+     * @return array<string, array{string, string}>
+     */
+    private static function roadRunnerLines(): array
+    {
+        $compose = 'layers/road-runner/compose.yaml';
+        $rr = 'layers/road-runner/.rr.yaml';
+
+        return [
+            'road-runner .rr.yaml endure.grace_period' => [
+                $rr,
+                '  grace_period: "${ROADRUNNER_GRACE_PERIOD:-5}s"',
+            ],
+            'road-runner .rr.yaml http.address' => [
+                $rr,
+                '  address: "${ROADRUNNER_HTTP_ADDRESS:-0.0.0.0:8080}"',
+            ],
+            'road-runner .rr.yaml http.static.dir' => [
+                $rr,
+                '    dir: "${APP_PUBLIC_DIR:-public}"',
+            ],
+            'road-runner .rr.yaml logs.mode' => [
+                $rr,
+                '  mode: "${ROADRUNNER_LOG_MODE:-development}"',
+            ],
+            'road-runner .rr.yaml rpc.listen' => [
+                $rr,
+                '  listen: "${ROADRUNNER_RPC_ADDRESS:-tcp://127.0.0.1:6001}"',
+            ],
+            'road-runner .rr.yaml server.command' => [
+                $rr,
+                '  command: "php -f ${APP_PUBLIC_DIR:-public}/index.php"',
+            ],
+            'road-runner .rr.yaml status.address' => [
+                $rr,
+                '  address: "${ROADRUNNER_STATUS_ADDRESS:-127.0.0.1:2114}"',
+            ],
+            'road-runner compose.yaml environment COMPOSER_HOME' => [
+                $compose,
+                '      COMPOSER_HOME: /tmp/.composer',
+            ],
+            'road-runner compose.yaml environment HEALTHCHECK_PATH' => [
+                $compose,
+                '      HEALTHCHECK_PATH: "${HEALTHCHECK_PATH:-/health?plugin=http}"',
+            ],
+            'road-runner compose.yaml environment HOME' => [
+                $compose,
+                '      HOME: /tmp',
+            ],
+            'road-runner compose.yaml environment ROADRUNNER_GRACE_PERIOD' => [
+                $compose,
+                '      ROADRUNNER_GRACE_PERIOD: "${ROADRUNNER_GRACE_PERIOD:-5}"',
+            ],
+            'road-runner compose.yaml environment ROADRUNNER_HTTP_ADDRESS' => [
+                $compose,
+                '      ROADRUNNER_HTTP_ADDRESS: "${ROADRUNNER_HTTP_ADDRESS:-0.0.0.0:8080}"',
+            ],
+            'road-runner compose.yaml environment ROADRUNNER_LOG_MODE' => [
+                $compose,
+                '      ROADRUNNER_LOG_MODE: "${ROADRUNNER_LOG_MODE:-development}"',
+            ],
+            'road-runner compose.yaml environment ROADRUNNER_RPC_ADDRESS' => [
+                $compose,
+                '      ROADRUNNER_RPC_ADDRESS: "${ROADRUNNER_RPC_ADDRESS:-tcp://127.0.0.1:6001}"',
+            ],
+            'road-runner compose.yaml environment ROADRUNNER_STATUS_ADDRESS' => [
+                $compose,
+                '      ROADRUNNER_STATUS_ADDRESS: "${ROADRUNNER_STATUS_ADDRESS:-127.0.0.1:2114}"',
+            ],
+            'road-runner compose.yaml environment SKIP_COMPOSER_INSTALL' => [
+                $compose,
+                '      SKIP_COMPOSER_INSTALL: "${SKIP_COMPOSER_INSTALL:-true}"',
+            ],
+            'road-runner compose.yaml environment XDEBUG_MODE' => [
+                $compose,
+                '      XDEBUG_MODE: "${XDEBUG_MODE:-off}"',
+            ],
+            'road-runner compose.yaml image' => [
+                $compose,
+                '    image: "${APP_IMAGE:-ghcr.io/yii2-extensions/road-runner:8.5-debian-dev}"',
+            ],
+        ];
+    }
+}

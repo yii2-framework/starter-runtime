@@ -108,7 +108,7 @@ final class LayerProvider
         return [
             'apache' => [
                 'apache',
-                'Apache with mod_php, run with Docker Compose.',
+                'Apache with PHP-FPM, run with Docker Compose.',
                 ['docker'],
             ],
             'franken-php' => [
@@ -169,11 +169,7 @@ final class LayerProvider
     {
         $files = self::layerFiles();
 
-        $apache = [
-            'docker/apache/Dockerfile',
-            'docker/apache/site.conf',
-            'public/.htaccess',
-        ];
+        $apache = ['public/.htaccess'];
         $frankenPhp = [
             'Caddyfile',
             'docker/franken-php/Dockerfile',
@@ -355,8 +351,6 @@ final class LayerProvider
             'apache' => [
                 ...$shared,
                 'compose.yaml' => 'layers/apache/compose.yaml',
-                'docker/apache/Dockerfile' => 'layers/apache/docker/apache/Dockerfile',
-                'docker/apache/site.conf' => 'layers/apache/docker/apache/site.conf',
                 'public/.htaccess' => 'layers/apache/public/.htaccess',
             ],
             'franken-php' => [

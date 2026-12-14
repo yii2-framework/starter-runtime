@@ -10,7 +10,7 @@
     },
     "layers": {
         "apache": {
-            "summary": "Apache with mod_php, run with Docker Compose.",
+            "summary": "Apache with PHP-FPM, run with Docker Compose.",
             "requires-tools": ["docker"],
             "copy": [
                 { "from": "layers/shared/project", "to": "." },
@@ -19,14 +19,6 @@
                     "to": ".gitignore"
                 },
                 { "from": "layers/apache/compose.yaml", "to": "compose.yaml" },
-                {
-                    "from": "layers/apache/docker/apache/Dockerfile",
-                    "to": "docker/apache/Dockerfile"
-                },
-                {
-                    "from": "layers/apache/docker/apache/site.conf",
-                    "to": "docker/apache/site.conf"
-                },
                 {
                     "from": "layers/apache/public/.htaccess",
                     "to": "public/.htaccess"
