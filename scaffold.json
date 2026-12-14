@@ -136,10 +136,6 @@
                     "to": "config/container/runtime.php"
                 },
                 {
-                    "from": "layers/road-runner/docker/road-runner/Dockerfile",
-                    "to": "docker/road-runner/Dockerfile"
-                },
-                {
                     "from": "layers/road-runner/public/index.php",
                     "to": "public/index.php"
                 }
