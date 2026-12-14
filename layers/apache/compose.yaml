@@ -1,22 +1,55 @@
 ---
-# Docker Compose file of the `apache` layer: Apache with mod_php serves the application at http://127.0.0.1:8080.
+# Docker Compose file of the `apache` layer: Apache with PHP-FPM serves the application at http://127.0.0.1:8080, in
+# the image `ghcr.io/yii2-extensions/apache`, with the rules of `public/.htaccess`.
 #
-# Start it with `docker compose up --detach --wait` and stop it with `docker compose down`. Keep your changes in
-# `compose.override.yaml`, which Compose merges into this file and no layer ships. `APP_PORT` changes the port, which
-# only the loopback address of the host publishes. `APP_UID` and `APP_GID` must match the owner of the project, so PHP
-# can write `runtime/` and `public/assets/`: `docker/host-user.php` writes both into `.env` on every Composer install
-# and update.
+# Start it with `docker compose up --detach --wait` and stop it with `docker compose down`. The first start pulls the
+# image; `docker compose pull` fetches a newer build of its tag. A changed file is served on the next request. Keep
+# your changes in `compose.override.yaml`, which Compose merges into this file and no layer ships. `APP_IMAGE` names
+# another image or tag, and `APP_PORT` changes the port, which only the loopback address of the host publishes.
+# `APP_UID` and `APP_GID` must match the owner of the project, so PHP can write `runtime/` and `public/assets/`:
+# `docker/host-user.php` writes both into `.env` on every Composer install and update. These and the variables below
+# are read from `.env` or from the environment of `docker compose` too, as settings: none of them holds a secret.
 services:
   app:
-    build: docker/apache
+    # PHP 8.5 in the `dev` variant, with Composer and Xdebug. The tag follows the weekly rebuilds of the image; a tag
+    # such as `8.5-debian-dev-v2.8.0` stays fixed.
+    image: "${APP_IMAGE:-ghcr.io/yii2-extensions/apache:8.5-debian-dev}"
     environment:
       # `config/modules/debug-runtime.php` lets the debugger answer the default gateway it reads from this route table,
-      # the address the requests to the published port come from.
+      # the address the requests to the published port come from; PHP-FPM passes it to PHP.
       DEBUG_ROUTE_TABLE: /proc/net/route
+      # the project, mounted at `/app`, and the `public/` directory of the starter; the image defaults to
+      # `/var/www/app` and `web`.
+      APP_BASE_DIR: /app
+      APP_PUBLIC_DIR: public
+      # plain HTTP on port 8080, the port of the other layers (another port needs the same port at the end of the
+      # `ports` entry, through `compose.override.yaml`); the image defaults to port 80 and to HTTPS on 443 with a
+      # self-signed certificate.
+      APACHE_HTTP_PORT: "${APACHE_HTTP_PORT:-8080}"
+      APACHE_SSL_ENABLED: "${APACHE_SSL_ENABLED:-false}"
+      # seconds browsers may keep images, CSS and fonts without asking again; `0` makes them ask on every use, because
+      # the file names do not change with their content. The image defaults to one year.
+      APACHE_STATIC_CACHE_MAX_AGE: "${APACHE_STATIC_CACHE_MAX_AGE:-0}"
+      # `false` lets `/health` reach the application; the health check of the image asks a loopback path of its own.
+      ENABLE_HEALTH_ENDPOINT: "${ENABLE_HEALTH_ENDPOINT:-false}"
+      # PHP errors in the answer, as the development settings of PHP show them; the image defaults to `0`.
+      PHP_DISPLAY_ERRORS: "${PHP_DISPLAY_ERRORS:-1}"
+      # Composer runs on the host, where `docker/host-user.php` writes `.env`; `true` keeps the image from installing
+      # `vendor/` when it is missing, which would run the scripts of the project in the container.
+      SKIP_COMPOSER_INSTALL: "${SKIP_COMPOSER_INSTALL:-true}"
+      # the image loads Xdebug in its `dev` variant; `develop` is the mode Xdebug takes when nothing sets it, and the
+      # one Yii expects: Yii reads the mode from the settings of PHP, which say `develop` whatever this variable says,
+      # and with `off` the warning Xdebug then raises breaks the error page of the application. `debug`, `coverage` or
+      # another mode changes it; `off` makes a page faster.
+      XDEBUG_MODE: "${XDEBUG_MODE:-develop}"
+      # a home the user of `APP_UID` can write, for Composer and other tools run with `docker compose exec`: the
+      # directories of the image belong to `www-data`. Container paths, so the values of the host are not read.
+      HOME: /tmp
+      COMPOSER_HOME: /tmp/.composer
+    # the health check of the image asks `/__health` on `APACHE_HTTP_PORT`, a path Apache answers to the container
+    # only, through PHP-FPM and without the application. Without `test`, Compose keeps that check and takes these
+    # timings: the first probe runs a second after the start, failures count after 30 seconds.
     healthcheck:
-      # Apache answers `/.healthz` itself, to the container only (`docker/apache/site.conf`). The first probe runs a
-      # second after the start; failures count after 30 seconds.
-      test: curl --fail --silent --show-error --output /dev/null http://127.0.0.1:8080/.healthz
       interval: 10s
       timeout: 3s
       retries: 3
@@ -27,5 +60,4 @@ services:
       - "127.0.0.1:${APP_PORT:-8080}:8080"
     volumes:
       - ./:/app
-      - ./docker/apache/site.conf:/etc/apache2/sites-available/000-default.conf:ro
     working_dir: /app

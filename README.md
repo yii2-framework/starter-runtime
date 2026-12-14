@@ -32,7 +32,7 @@ layers, and a project takes one of them:
 
 | Layer                | What it ships                                        | Needs    |
 | -------------------- | ---------------------------------------------------- | -------- |
-| `apache`             | Apache with mod_php, run with Docker Compose.        | `docker` |
+| `apache`             | Apache with PHP-FPM, run with Docker Compose.        | `docker` |
 | `nginx`              | nginx with PHP-FPM, run with Docker Compose.         | `docker` |
 | `franken-php`        | FrankenPHP in classic mode, run with Docker Compose. | `docker` |
 | `franken-php-worker` | FrankenPHP in worker mode, run with Docker Compose.  | `docker` |
@@ -42,9 +42,9 @@ layers, and a project takes one of them:
 
 - extends the starter, so it is applied after the base application;
 - writes the server configuration and a `compose.yaml` that serves the application at `http://127.0.0.1:8080`, published
-  on the loopback address of the host only, with the project mounted in the container: `road-runner` runs the published
-  image [`ghcr.io/yii2-extensions/road-runner`][image], which `APP_IMAGE` can replace, and the other layers build their
-  image from an official one;
+  on the loopback address of the host only, with the project mounted in the container: `apache` and `road-runner` run
+  the published images [`ghcr.io/yii2-extensions/apache` and `ghcr.io/yii2-extensions/road-runner`][image], which
+  `APP_IMAGE` can replace, and the other layers build their image from an official one;
 - declares a health check that turns the container healthy about a second after the server answers, so
   `docker compose up --detach --wait` returns once the application can be opened;
 - runs PHP as the owner of the project: `docker/host-user.php`, which Composer runs after every install and update,
@@ -52,8 +52,9 @@ layers, and a project takes one of them:
 - lets the debugger of the starter answer the host: `config/modules/debug-runtime.php` allows loopback and the default
   gateway of the container network, the address Docker forwards the requests from, and nothing wider;
 - serves the files under `public/`, sends every other request to the application, refuses hidden files and every other
-  PHP file, and adds the `X-Content-Type-Options`, `X-Frame-Options` and `Referrer-Policy` headers. Under `road-runner`
-  the application answers a refused path with its 404 page, and a hidden file is refused by its extension.
+  PHP file, and adds the `X-Content-Type-Options`, `X-Frame-Options` and `Referrer-Policy` headers. Under `apache` the
+  image adds its own rules and headers; under `road-runner` the application answers a refused path with its 404 page,
+  and a hidden file is refused by its extension.
 
 The classic layers, `apache`, `nginx` and `franken-php`, ship no file of the starter: the application keeps running the
 starter's `public/index.php` unchanged, one PHP request per HTTP request, and needs no Composer package.
@@ -87,10 +88,10 @@ docker compose up --detach --wait
 ```
 
 The [installation guide](https://github.com/yii2-framework/starter-runtime/blob/main/docs/installation.md) lists the
-files of each layer, the Docker versions the health checks need, the image of `road-runner` and how to build your own,
-how to change the port and the user, how the debugger is reached, how to work with a worker during development, and how
-to switch to another layer or take it out again; `vendor/bin/scaffold remove` takes back what `add` wrote into
-`composer.json`.
+files of each layer, the Docker versions the health checks need, the published images of `apache` and `road-runner`, the
+settings the layers give them and how to build your own, how to change the port and the user, how the debugger is
+reached, how to work with a worker during development, and how to switch to another layer or take it out again;
+`vendor/bin/scaffold remove` takes back what `add` wrote into `composer.json`.
 
 ## Documentation
 
