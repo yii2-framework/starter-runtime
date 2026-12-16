@@ -39,10 +39,6 @@
                 {
                     "from": "layers/franken-php/compose.yaml",
                     "to": "compose.yaml"
-                },
-                {
-                    "from": "layers/franken-php/docker/franken-php/Dockerfile",
-                    "to": "docker/franken-php/Dockerfile"
                 }
             ],
             "extends": ["yii2-framework/starter"]
@@ -56,10 +52,7 @@
                     "from": "layers/shared/stubs/gitignore",
                     "to": ".gitignore"
                 },
-                {
-                    "from": "layers/franken-php-worker/Caddyfile",
-                    "to": "Caddyfile"
-                },
+                { "from": "layers/franken-php/Caddyfile", "to": "Caddyfile" },
                 {
                     "from": "layers/franken-php-worker/compose.yaml",
                     "to": "compose.yaml"
@@ -67,10 +60,6 @@
                 {
                     "from": "layers/franken-php-worker/config/container/runtime.php",
                     "to": "config/container/runtime.php"
-                },
-                {
-                    "from": "layers/franken-php-worker/docker/franken-php/Dockerfile",
-                    "to": "docker/franken-php/Dockerfile"
                 },
                 {
                     "from": "layers/franken-php-worker/public/index.php",
