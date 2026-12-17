@@ -238,6 +238,9 @@ final class ManifestTest extends TestCase
                 'debug' => [
                     'summary' => 'Whether Xdebug debugs every request without a trigger.',
                 ],
+                'ide' => [
+                    'summary' => 'The IDE that listens to Xdebug, configured for the project.',
+                ],
             ],
             Json::find(Json::decodeFile(dirname(__DIR__) . '/scaffold.json'), 'groups'),
             'Groups must be the documented ones.',
@@ -292,6 +295,8 @@ final class ManifestTest extends TestCase
                 'soap',
                 'yaml',
                 'xdebug-request',
+                'vscode',
+                'phpstorm',
             ],
             is_array($layers) ? array_keys($layers) : null,
             'Layers must be the documented ones.',
@@ -317,9 +322,10 @@ final class ManifestTest extends TestCase
 
     /**
      * @param array<string, string> $files
+     * @param array<string, string> $modes
      */
     #[DataProviderExternal(LayerProvider::class, 'toolLayers')]
-    public function testToolLayerShipsOnlyItsFiles(string $layer, string $summary, array $files): void
+    public function testToolLayerShipsOnlyItsFiles(string $layer, string $summary, array $files, array $modes): void
     {
         $manifest = Json::decodeFile(dirname(__DIR__) . '/scaffold.json');
 
@@ -338,6 +344,11 @@ final class ManifestTest extends TestCase
             $copy,
             Json::find($manifest, 'layers', $layer, 'copy'),
             'Layer must ship only its files.',
+        );
+        self::assertSame(
+            $modes,
+            Json::find($manifest, 'layers', $layer, 'modes') ?? [],
+            'Modes must match.',
         );
     }
 }

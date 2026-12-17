@@ -161,6 +161,14 @@ final class LayerProvider
             'xdebug-request',
             ['group' => 'debug', 'requires-groups' => ['runtime']],
         ];
+        $membership['vscode'] = [
+            'vscode',
+            ['group' => 'ide', 'requires-groups' => ['runtime']],
+        ];
+        $membership['phpstorm'] = [
+            'phpstorm',
+            ['group' => 'ide', 'requires-groups' => ['runtime']],
+        ];
 
         return $membership;
     }
@@ -324,17 +332,37 @@ final class LayerProvider
     }
 
     /**
-     * Returns each layer of the groups `debug` and `ide` with its summary and its files, keyed by destination.
+     * Returns each layer of the groups `debug` and `ide` with its summary, its files keyed by destination, and the
+     * modes it names.
      *
-     * @return array<string, array{string, string, array<string, string>}>
+     * @return array<string, array{string, string, array<string, string>, array<string, string>}>
      */
     public static function toolLayers(): array
     {
         return [
+            'phpstorm' => [
+                'phpstorm',
+                'PhpStorm, with the server app mapped to /app in a new project.',
+                ['.idea/php.xml' => 'layers/phpstorm/php.xml'],
+                ['.idea/php.xml' => 'preserve'],
+            ],
+            'vscode' => [
+                'vscode',
+                'Visual Studio Code, set to listen to Xdebug.',
+                [
+                    '.vscode/launch.json' => 'layers/vscode/launch.json',
+                    '.vscode/extensions.json' => 'layers/vscode/extensions.json',
+                ],
+                [
+                    '.vscode/extensions.json' => 'append',
+                    '.vscode/launch.json' => 'append',
+                ],
+            ],
             'xdebug-request' => [
                 'xdebug-request',
                 'Xdebug connects to the IDE at every request, without a trigger.',
                 ['docker/xdebug.env' => 'layers/xdebug-request/docker/xdebug.env'],
+                [],
             ],
         ];
     }
