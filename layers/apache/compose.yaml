@@ -12,7 +12,7 @@
 services:
   app:
     # PHP 8.5 in the `dev` variant, with Composer and Xdebug. The tag follows the weekly rebuilds of the image; a tag
-    # such as `8.5-debian-dev-v2.8.0` stays fixed.
+    # such as `8.5-debian-dev-v3.0.0` stays fixed.
     image: "${APP_IMAGE:-ghcr.io/yii2-extensions/apache:8.5-debian-dev}"
     environment:
       # `config/modules/debug-runtime.php` lets the debugger answer the default gateway it reads from this route table,
@@ -39,13 +39,9 @@ services:
       SKIP_COMPOSER_INSTALL: "${SKIP_COMPOSER_INSTALL:-true}"
       # the image loads Xdebug in its `dev` variant; `develop` is the mode Xdebug takes when nothing sets it, and the
       # one Yii expects: Yii reads the mode from the settings of PHP, which say `develop` whatever this variable says,
-      # and with `off` the warning Xdebug then raises breaks the error page of the application. `debug`, `coverage` or
+      # and with `off` Xdebug logs a warning for every error the error page of Yii renders. `debug`, `coverage` or
       # another mode changes it; `off` makes a page faster.
       XDEBUG_MODE: "${XDEBUG_MODE:-develop}"
-      # a home the user of `APP_UID` can write, for Composer and other tools run with `docker compose exec`: the
-      # directories of the image belong to `www-data`. Container paths, so the values of the host are not read.
-      HOME: /tmp
-      COMPOSER_HOME: /tmp/.composer
     # the health check of the image asks `/__health` on `APACHE_HTTP_PORT`, a path Apache answers to the container
     # only, through PHP-FPM and without the application. Without `test`, Compose keeps that check and takes these
     # timings: the first probe runs a second after the start, failures count after 30 seconds.

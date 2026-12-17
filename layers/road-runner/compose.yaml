@@ -13,7 +13,7 @@
 services:
   app:
     # PHP 8.5 in the `dev` variant, with Composer, Xdebug and the development settings of PHP. The tag follows the
-    # weekly rebuilds of the image; a tag such as `8.5-debian-dev-v2.8.0` stays fixed.
+    # weekly rebuilds of the image; a tag such as `8.5-debian-dev-v3.0.0` stays fixed.
     image: "${APP_IMAGE:-ghcr.io/yii2-extensions/road-runner:8.5-debian-dev}"
     environment:
       # `config/modules/debug-runtime.php` lets the debugger answer the default gateway it reads from this route table,
@@ -30,15 +30,13 @@ services:
       ROADRUNNER_GRACE_PERIOD: "${ROADRUNNER_GRACE_PERIOD:-5}"
       ROADRUNNER_LOG_MODE: "${ROADRUNNER_LOG_MODE:-development}"
       HEALTHCHECK_PATH: "${HEALTHCHECK_PATH:-/health?plugin=http}"
+      # `ROADRUNNER_STOP_TIMEOUT`, read by the image and not by `.rr.yaml`, is left to the image, which computes it as
+      # `ROADRUNNER_GRACE_PERIOD` plus 2 seconds; `compose.override.yaml` can set it.
       # Composer runs on the host, where `docker/host-user.php` writes `.env`; `true` keeps the image from installing
       # `vendor/` when it is missing, which would run the scripts of the project in the container.
       SKIP_COMPOSER_INSTALL: "${SKIP_COMPOSER_INSTALL:-true}"
       # the image loads Xdebug in its `dev` variant; `debug`, `coverage` or another mode turns it on.
       XDEBUG_MODE: "${XDEBUG_MODE:-off}"
-      # a home the user of `APP_UID` can write, for Composer and other tools run with `docker compose exec`: the
-      # directories of the image belong to `www-data`. Container paths, so the values of the host are not read.
-      HOME: /tmp
-      COMPOSER_HOME: /tmp/.composer
     # the health check of the image asks `HEALTHCHECK_PATH` on `ROADRUNNER_STATUS_ADDRESS`, by default
     # `/health?plugin=http`: 200 once a worker is ready, also while every worker is busy, and 503 while none is. Without
     # `test`, Compose keeps that check and takes these timings: the first probe runs a second after the start, failures

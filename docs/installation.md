@@ -16,7 +16,7 @@ This guide adds one runtime layer of `yii2-framework/starter-runtime` to an appl
 - Docker Engine `25.0` or later with the Compose plugin (`docker compose`) `2.24.0` or later. The first start pulls a
   published image, `ghcr.io/yii2-extensions/apache`, `ghcr.io/yii2-extensions/fpm` (with `nginx:stable-alpine` from
   Docker Hub under `nginx`), `ghcr.io/yii2-extensions/frankenphp` or `ghcr.io/yii2-extensions/road-runner`, from the
-  GitHub Container Registry, about 770, 610, 820 and 740 MB unpacked, without an account (see
+  GitHub Container Registry, about 740, 610, 820 and 720 MB unpacked, without an account (see
   [Published images](#published-images)), so it needs the network once. The health checks of the layers probe once a
   second while the container starts (`start_interval`), which needs both versions: Docker Engine supports the setting
   from 25.0, Compose 2.24.0 is the first release that passes it to Docker, and Compose 2.24.0 to 5.0 refuse to create
@@ -177,15 +177,15 @@ mod_rewrite, Apache answers 500 and its error log names the directive it does no
 | `ENABLE_HEALTH_ENDPOINT`      | `false`                                         | `true`        | `true` answers `HEALTHCHECK_PATH`, `/health` by default, with a JSON document of the image before the application; with `false` the path reaches the application, as the `/health` route of the frontend layers of `starter-frontend` needs.                                      |
 | `PHP_DISPLAY_ERRORS`          | `1`                                             | `0`           | PHP-FPM: PHP errors in the answer, as `php.ini-development` shows them. See [PHP settings](#php-settings-of-apache).                                                                                                                                                              |
 | `SKIP_COMPOSER_INSTALL`       | `true`                                          | `false`       | The entrypoint of the image: `false` runs `composer install` in the container when `vendor/` is missing, with the scripts of the project.                                                                                                                                         |
-| `XDEBUG_MODE`                 | `develop`                                       |               | Xdebug, in the `dev` and `full` variants. See [PHP settings](#php-settings-of-apache) for why it is not `off` here.                                                                                                                                                               |
+| `XDEBUG_MODE`                 | `develop`                                       |               | Xdebug, in the `dev` variant. See [PHP settings](#php-settings-of-apache) for why it is not `off` here.                                                                                                                                                                           |
 
 `compose.yaml` also sets `APP_BASE_DIR=/app` and `APP_PUBLIC_DIR=public` (the image defaults to `/var/www/app` and
-`web`), where the project is mounted and the public directory of the starter, and `HOME` and `COMPOSER_HOME` as under
-`road-runner` (see [Published images](#published-images)); they are written as values, not variables, because the mount
-and the starter fix them. The image stops the container with a remedy for an invalid port, cache lifetime or path. They
-are settings: `.env` and the environment carry no key, password or token for the layers. Other settings of the image,
-such as `PHP_MEMORY_LIMIT`, `PHP_DISABLE_FUNCTIONS` or `PHP_FPM_REQUEST_TIMEOUT`, are read only when the `environment`
-of `compose.override.yaml` sets them; the [image documentation][image-configuration-apache] lists them.
+`web`), where the project is mounted and the public directory of the starter; they are written as values, not variables,
+because the mount and the starter fix them. The image stops the container with a remedy for an invalid port, cache
+lifetime or path. They are settings: `.env` and the environment carry no key, password or token for the layers. Other
+settings of the image, such as `PHP_MEMORY_LIMIT`, `PHP_DISABLE_FUNCTIONS` or `PHP_FPM_REQUEST_TIMEOUT`, are read only
+when the `environment` of `compose.override.yaml` sets them; the [image documentation][image-configuration-apache] lists
+them.
 
 #### Cache of static files
 
@@ -206,8 +206,9 @@ names that change with their content.
 
 #### PHP settings of `apache`
 
-PHP-FPM takes its settings from the `PHP_*` variables of the image, set for each pool worker, not from
-`php.ini-development` as the earlier `apache` layer did. Where they differ:
+PHP-FPM takes its settings from the `PHP_*` variables of the image, which it reads at its start, not from
+`php.ini-development` as the earlier `apache` layer did; the application may change them with `ini_set()`. Where they
+differ:
 
 | Setting                  | Image                                                                       | `php.ini-development`                |
 | ------------------------ | --------------------------------------------------------------------------- | ------------------------------------ |
@@ -230,11 +231,13 @@ PHP-FPM takes its settings from the `PHP_*` variables of the image, set for each
   error is shown twice, by PHP and by Yii, and answered with 200, unless `PHP_DISPLAY_ERRORS=0`, with which an error
   raised before the error handler of Yii reaches only the log.
 - **Xdebug.** Yii decides whether to read the stack from Xdebug by the mode in the settings of PHP, which say `develop`
-  whatever `XDEBUG_MODE` says. With `XDEBUG_MODE=off`, Xdebug then warns, and the warning, shown in the answer, breaks
-  the error page of Yii for every PHP warning or notice of the application: the page answers 200 with
-  `An Error occurred while handling another error`. The layer therefore keeps `develop`, the mode Xdebug takes when
-  nothing sets it; a page of the starter took about 10 ms instead of 6 ms with it. `XDEBUG_MODE=off` is right together
-  with `PHP_DISPLAY_ERRORS=0`. To debug, see [Published images](#published-images).
+  whatever `XDEBUG_MODE` says. With `XDEBUG_MODE=off`, Xdebug then warns at every PHP warning or notice the error
+  handler of Yii renders, and the log gets
+  `PHP Warning: Function must be enabled in php.ini by setting 'xdebug.mode' to 'develop'` next to the error page of
+  Yii, which answers 500 as with `develop`. An image built before release `v2.9.0` of `yii2-extensions/docker-images`
+  shows that warning in the answer, and the page then answers 200 with `An Error occurred while handling another error`.
+  The layer keeps `develop`, the mode Xdebug takes when nothing sets it; a page of the starter took about 10 ms instead
+  of 6 ms with it. To debug, see [Published images](#published-images).
 - **Deprecations.** `E_ALL & ~E_DEPRECATED` hides deprecation notices, which the earlier layer turned into the error
   page of Yii; `PHP_ERROR_REPORTING=E_ALL` shows them again.
 - **Requests that take long.** PHP-FPM ends a request after 30 seconds of wall time and Apache answers 503; a request
@@ -242,7 +245,7 @@ PHP-FPM takes its settings from the `PHP_*` variables of the image, set for each
   PHP-FPM also writes the stack of a request still running after 5 seconds into the log (`PHP_FPM_SLOWLOG_TIMEOUT`).
 - **Disabled functions.** No request of the starter calls them; a mailer that sends through the `sendmail` binary needs
   `proc_open`: set `PHP_DISABLE_FUNCTIONS` to the list without it. Commands run with `docker compose exec app` are not
-  affected: the command line has no disabled function and keeps `memory_limit` at 128M.
+  affected: the command line has no disabled function; its `memory_limit` is `PHP_MEMORY_LIMIT` too, `256M`.
 
 #### Coming from the `mod_php` layer
 
@@ -290,9 +293,9 @@ What changes for the application, besides the [PHP settings](#php-settings-of-ap
   HTML, CSS and JavaScript. See [Cache of static files](#cache-of-static-files) for the lifetimes.
 - **Logs.** `docker compose logs app` shows the access log of Apache as JSON lines, one more line of PHP-FPM for every
   request to PHP, and the errors of Apache, PHP-FPM and PHP; the probes of the health check are not logged.
-- **Start and stop.** The entrypoint prints a banner, creates `runtime/`, `public/assets/` and an empty
-  `public/uploads/` when they are missing, and starts `supervisord`. The container turns healthy about three seconds
-  after `docker compose up`, and `docker compose down` stops it gracefully in about two seconds.
+- **Start and stop.** The entrypoint prints a banner, creates `runtime/` and `public/assets/` when they are missing, and
+  starts `supervisord`. The container turns healthy about three seconds after `docker compose up`, and
+  `docker compose down` stops it gracefully in about two seconds.
 - **Health check.** `/.healthz` is gone with `site.conf`; it is a hidden path, refused with 403. The probe asks
   `/__health`, which the image answers to the container only, and 403 to any other client.
 
@@ -439,8 +442,10 @@ sockets among them, come with the image; the project holds no Dockerfile and no 
 
 A worker writes PHP errors to standard error, where RoadRunner logs them: standard output carries the protocol between
 RoadRunner and the worker, and a notice written there before the application handles errors, while the configuration
-loads for example, stops RoadRunner with `validation failed on the message sent to STDOUT`. The image sets
-`display_errors = stderr` in every variant.
+loads for example, stops RoadRunner with `validation failed on the message sent to STDOUT`. The image keeps
+`display_errors` off in the workers, whatever `PHP_DISPLAY_ERRORS` says, and PHP logs each error to standard error
+(`PHP_LOG_ERRORS`): a warning raised in `public/index.php` before the application starts shows in
+`docker compose logs app` as `PHP Warning: ...`, and the page answers.
 
 Without Docker, obtain the `rr` binary as the [installation guide][road-runner-install] of `yii2-extensions/road-runner`
 describes, and run `rr serve` from the project root with a PHP that has the intl and sockets extensions.
@@ -473,18 +478,19 @@ serves unchanged where nothing sets them, as with `rr serve` on the host. `compo
 and the settings below them to the container, from `.env` or from the environment of `docker compose`; the health check
 of the image reads the same two RoadRunner reads for the status plugin, so a changed value moves both:
 
-| Variable                    | Default                                              | Read by                                                                                                                                                                                                |
-| --------------------------- | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `APP_IMAGE`                 | `ghcr.io/yii2-extensions/road-runner:8.5-debian-dev` | `image` of `compose.yaml`; see [Published images](#published-images).                                                                                                                                  |
-| `ROADRUNNER_HTTP_ADDRESS`   | `0.0.0.0:8080`                                       | `http.address`. The `ports` entry keeps port 8080 of the container: for another port, also replace it in `compose.override.yaml` with `ports: !override [...]`, which needs Compose `2.24.4` or later. |
-| `ROADRUNNER_STATUS_ADDRESS` | `127.0.0.1:2114`                                     | `status.address` and the health check, which asks a wildcard host such as `0.0.0.0` on loopback.                                                                                                       |
-| `ROADRUNNER_RPC_ADDRESS`    | `tcp://127.0.0.1:6001`                               | `rpc.listen`, which the workers, `rr reset` and `rr workers` use.                                                                                                                                      |
-| `ROADRUNNER_GRACE_PERIOD`   | `5`                                                  | `endure.grace_period`, in seconds. A request in flight still gets its answer when it takes longer, and RoadRunner then exits with `1`; keep it below the 10-second stop timeout.                       |
-| `ROADRUNNER_LOG_MODE`       | `development`                                        | `logs.mode`: text lines; `production` writes JSON lines, the default of the image.                                                                                                                     |
-| `HEALTHCHECK_PATH`          | `/health?plugin=http`                                | The health check: what it asks the status plugin for. See [Health checks](#health-checks).                                                                                                             |
-| `SKIP_COMPOSER_INSTALL`     | `true`                                               | The entrypoint of the image: `false` runs `composer install` in the container when `vendor/` is missing, with the scripts of the project.                                                              |
-| `XDEBUG_MODE`               | `off`                                                | Xdebug, in the `dev` and `full` variants: `debug`, `coverage` or another mode turns it on.                                                                                                             |
-| `APP_PUBLIC_DIR`            | `public`                                             | `server.command` and `http.static.dir` of `.rr.yaml`. `compose.yaml` does not pass it: the layer writes `public/index.php` and the starter `public/`, so it stays `public`.                            |
+| Variable                    | Default                                              | Read by                                                                                                                                                                                                                                                                                                                                           |
+| --------------------------- | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `APP_IMAGE`                 | `ghcr.io/yii2-extensions/road-runner:8.5-debian-dev` | `image` of `compose.yaml`; see [Published images](#published-images).                                                                                                                                                                                                                                                                             |
+| `ROADRUNNER_HTTP_ADDRESS`   | `0.0.0.0:8080`                                       | `http.address`. The `ports` entry keeps port 8080 of the container: for another port, also replace it in `compose.override.yaml` with `ports: !override [...]`, which needs Compose `2.24.4` or later.                                                                                                                                            |
+| `ROADRUNNER_STATUS_ADDRESS` | `127.0.0.1:2114`                                     | `status.address` and the health check, which asks a wildcard host such as `0.0.0.0` on loopback.                                                                                                                                                                                                                                                  |
+| `ROADRUNNER_RPC_ADDRESS`    | `tcp://127.0.0.1:6001`                               | `rpc.listen`, which the workers, `rr reset` and `rr workers` use.                                                                                                                                                                                                                                                                                 |
+| `ROADRUNNER_GRACE_PERIOD`   | `5`                                                  | `endure.grace_period`, in seconds. A request in flight still gets its answer when it takes longer, and RoadRunner then exits with `1`; keep it below the 10-second stop timeout.                                                                                                                                                                  |
+| `ROADRUNNER_LOG_MODE`       | `development`                                        | `logs.mode`: text lines; `production` writes JSON lines, the default of the image.                                                                                                                                                                                                                                                                |
+| `HEALTHCHECK_PATH`          | `/health?plugin=http`                                | The health check: what it asks the status plugin for. See [Health checks](#health-checks).                                                                                                                                                                                                                                                        |
+| `SKIP_COMPOSER_INSTALL`     | `true`                                               | The entrypoint of the image: `false` runs `composer install` in the container when `vendor/` is missing, with the scripts of the project.                                                                                                                                                                                                         |
+| `XDEBUG_MODE`               | `off`                                                | Xdebug, in the `dev` variant: `debug`, `coverage` or another mode turns it on.                                                                                                                                                                                                                                                                    |
+| `ROADRUNNER_STOP_TIMEOUT`   | `ROADRUNNER_GRACE_PERIOD` plus `2`                   | The image, not `.rr.yaml`: seconds after the stop signal at which the image ends RoadRunner and cuts the requests still running. `compose.yaml` does not pass it, so the image computes it from the grace period; `compose.override.yaml` can set it, at least `ROADRUNNER_GRACE_PERIOD`, keeping the stop timeout of Compose two seconds longer. |
+| `APP_PUBLIC_DIR`            | `public`                                             | `server.command` and `http.static.dir` of `.rr.yaml`. `compose.yaml` does not pass it: the layer writes `public/index.php` and the starter `public/`, so it stays `public`.                                                                                                                                                                       |
 
 The image checks the RoadRunner variables at the start and stops the container with a remedy for an address that is not
 `host:port`, the same address for HTTP and the status plugin, a grace period that is not a positive number of seconds,
@@ -507,9 +513,8 @@ public: Docker pulls them without an account on the first start, for `linux/amd6
 - **Rolling and frozen tags.** `8.5-debian-dev` is rebuilt every week from the latest release of the image, with the
   security fixes of PHP and Debian. Compose pulls it only when it is missing, so a project keeps the build it has until
   `docker compose pull` and the next `docker compose up --detach --wait`. A tag with the release, such as
-  `8.5-debian-dev-v2.8.0`, never changes: use it when every machine must run the same image. The tags and releases are
-  listed in the [image documentation][image-tags]; PHP `8.3`, `8.4` and `8.6` and the variants `prod` and `full` have
-  the same tags.
+  `8.5-debian-dev-v3.0.0`, never changes: use it when every machine must run the same image. The tags and releases are
+  listed in the [image documentation][image-tags]; PHP `8.3`, `8.4` and `8.6` and the variant `prod` have the same tags.
 - **What the image does at the start.** Its entrypoint prints a banner, creates `runtime/` and `public/assets/` in the
   project when they are missing, checks the variables of its server and stops with a remedy for an invalid one, and
   starts the server: `supervisord` with Apache and PHP-FPM under `apache`, `rr serve -c /app/.rr.yaml -w /app` under
@@ -524,12 +529,13 @@ public: Docker pulls them without an account on the first start, for `linux/amd6
 - **PHP settings.** OPcache runs in every variant. In `dev` it checks the files for changes, so a changed file shows on
   the next request (under `road-runner`, a changed view; a class needs `rr reset`); in `prod` it does not, and a changed
   file is served only after a restart of the container (`rr reset` under `road-runner`). `prod` has no Composer and no
-  Xdebug, and under `apache` it marks the session cookie `secure` and `SameSite=Strict`. Under `apache` the settings of
-  PHP-FPM come from variables; see [PHP settings of `apache`](#php-settings-of-apache).
-- **Xdebug** is loaded in `dev` and `full`. `road-runner` and `franken-php-worker` turn it off (`XDEBUG_MODE=off`): with
-  the mode `develop`, which Xdebug takes when nothing sets it, a page of the starter took about 4.4 ms instead of 2.2 ms
-  under `road-runner` and 8 ms instead of 4 ms under `franken-php-worker`, where Xdebug debugs the boot of a worker
-  only. `apache` and `franken-php` keep `develop`, for the reason given in
+  Xdebug, and marks the session cookie `secure` and `SameSite=Strict`. The settings of PHP in the requests come from the
+  `PHP_*` variables of the image, under every layer; see [PHP settings of `apache`](#php-settings-of-apache). Under
+  `road-runner` the workers never display errors; they log them.
+- **Xdebug** is loaded in `dev`. `road-runner` and `franken-php-worker` turn it off (`XDEBUG_MODE=off`): with the mode
+  `develop`, which Xdebug takes when nothing sets it, a page of the starter took about 4.4 ms instead of 2.2 ms under
+  `road-runner` and 8 ms instead of 4 ms under `franken-php-worker`, where Xdebug debugs the boot of a worker only.
+  `apache` and `franken-php` keep `develop`, for the reason given in
   [PHP settings of `apache`](#php-settings-of-apache); debug the requests through `franken-php`. To debug, set the mode
   and the client in `compose.override.yaml`; under `apache` also lift the 30-second bound of a request, which a
   breakpoint would reach:
@@ -545,10 +551,9 @@ public: Docker pulls them without an account on the first start, for `linux/amd6
         - "host.docker.internal:host-gateway"
   ```
 
-- **Home and Composer.** `apache` and `road-runner` run the image as `APP_UID:APP_GID`, while the home directories of
-  the image belong to `www-data`, so their `compose.yaml` sets `HOME=/tmp` and `COMPOSER_HOME=/tmp/.composer`: Composer
-  and other tools run with `docker compose exec app` can write their configuration and cache there, inside the
-  container, until it is removed.
+- **Home and Composer.** The layers run the image as `APP_UID:APP_GID`, which cannot write the home directories of the
+  image; Composer, npm and npx run with `docker compose exec app` get the private home `/run/yii2/home/<uid>` from the
+  image, for their configuration and cache, until the container is removed.
 - **Other settings of the image**, such as `WAIT_FOR_SERVICES` or `YII_RUN_MIGRATIONS`, and `ROADRUNNER_CONFIG` or the
   `PHP_*` settings of each server, are read only when the `environment` of `compose.override.yaml` sets them; the [image
   documentation][image-configuration] lists them.
@@ -809,8 +814,8 @@ entry too, unless you keep other settings in it.
 [psr-bridge]: https://github.com/yii2-extensions/psr-bridge
 [image]: https://github.com/yii2-extensions/docker-images
 [image-configuration]: https://github.com/yii2-extensions/docker-images/blob/main/docs/configuration.md
-[image-configuration-apache]: https://github.com/yii2-extensions/docker-images/blob/main/docs/configuration.md#php
-[image-tags]: https://github.com/yii2-extensions/docker-images#tags
+[image-configuration-apache]: https://github.com/yii2-extensions/docker-images/blob/main/docs/php.md#php-settings
+[image-tags]: https://github.com/yii2-extensions/docker-images/blob/main/docs/tags.md#tags
 [road-runner-install]: https://github.com/yii2-extensions/road-runner/blob/main/docs/installation.md
 [scaffold]: https://github.com/php-forge/scaffold
 [starter]: https://github.com/yii2-framework/starter

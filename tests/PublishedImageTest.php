@@ -33,6 +33,17 @@ use function trim;
 final class PublishedImageTest extends TestCase
 {
     #[DataProviderExternal(PublishedImageProvider::class, 'composeFiles')]
+    public function testComposeFileLeavesTheHomeToTheImage(string $file): void
+    {
+        // the image gives a user that cannot write its home the private home `/run/yii2/home/<uid>`.
+        self::assertSame(
+            [],
+            self::matching('/^\s*(HOME|COMPOSER_HOME):/', self::values($file)),
+            'Home and Composer home must be left to the image.',
+        );
+    }
+
+    #[DataProviderExternal(PublishedImageProvider::class, 'composeFiles')]
     public function testComposeFileMountsOnlyTheProject(string $file): void
     {
         self::assertSame(

@@ -81,17 +81,9 @@ final class PublishedImageProvider
                 $file,
                 '      APP_PUBLIC_DIR: public',
             ],
-            'apache compose.yaml environment COMPOSER_HOME' => [
-                $file,
-                '      COMPOSER_HOME: /tmp/.composer',
-            ],
             'apache compose.yaml environment ENABLE_HEALTH_ENDPOINT' => [
                 $file,
                 '      ENABLE_HEALTH_ENDPOINT: "${ENABLE_HEALTH_ENDPOINT:-false}"',
-            ],
-            'apache compose.yaml environment HOME' => [
-                $file,
-                '      HOME: /tmp',
             ],
             'apache compose.yaml environment PHP_DISPLAY_ERRORS' => [
                 $file,
@@ -282,17 +274,9 @@ final class PublishedImageProvider
                 $rr,
                 '  address: "${ROADRUNNER_STATUS_ADDRESS:-127.0.0.1:2114}"',
             ],
-            'road-runner compose.yaml environment COMPOSER_HOME' => [
-                $compose,
-                '      COMPOSER_HOME: /tmp/.composer',
-            ],
             'road-runner compose.yaml environment HEALTHCHECK_PATH' => [
                 $compose,
                 '      HEALTHCHECK_PATH: "${HEALTHCHECK_PATH:-/health?plugin=http}"',
-            ],
-            'road-runner compose.yaml environment HOME' => [
-                $compose,
-                '      HOME: /tmp',
             ],
             'road-runner compose.yaml environment ROADRUNNER_GRACE_PERIOD' => [
                 $compose,
