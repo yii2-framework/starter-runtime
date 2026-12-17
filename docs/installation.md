@@ -13,14 +13,14 @@ This guide adds one runtime layer of `yii2-framework/starter-runtime` to an appl
 - For `road-runner`, the `sockets` extension in the PHP of the host as well: Composer checks it when it installs
   `yii2-extensions/road-runner` on the host, although the workers run in the image, which has it. Without it, add
   `--ignore-platform-req=ext-sockets` to the Composer commands.
-- Docker Engine `25.0` or later with the Compose plugin (`docker compose`) `2.24.0` or later. The first start of `nginx`
-  pulls the base image of the layer and builds the image of the application; the first start of the other layers pulls a
-  published image, `ghcr.io/yii2-extensions/apache`, `ghcr.io/yii2-extensions/frankenphp` or
-  `ghcr.io/yii2-extensions/road-runner`, from the GitHub Container Registry, about 770, 820 and 740 MB unpacked, without
-  an account (see [Published images](#published-images)), so it needs the network once. The health checks of the layers
-  probe once a second while the container starts (`start_interval`), which needs both versions: Docker Engine supports
-  the setting from 25.0, Compose 2.24.0 is the first release that passes it to Docker, and Compose 2.24.0 to 5.0 refuse
-  to create the containers on an older engine. See [Health checks](#health-checks).
+- Docker Engine `25.0` or later with the Compose plugin (`docker compose`) `2.24.0` or later. The first start pulls a
+  published image, `ghcr.io/yii2-extensions/apache`, `ghcr.io/yii2-extensions/fpm` (with `nginx:stable-alpine` from
+  Docker Hub under `nginx`), `ghcr.io/yii2-extensions/frankenphp` or `ghcr.io/yii2-extensions/road-runner`, from the
+  GitHub Container Registry, about 770, 610, 820 and 740 MB unpacked, without an account (see
+  [Published images](#published-images)), so it needs the network once. The health checks of the layers probe once a
+  second while the container starts (`start_interval`), which needs both versions: Docker Engine supports the setting
+  from 25.0, Compose 2.24.0 is the first release that passes it to Docker, and Compose 2.24.0 to 5.0 refuse to create
+  the containers on an older engine. See [Health checks](#health-checks).
 
 ## 1. Require the package
 
@@ -298,13 +298,25 @@ What changes for the application, besides the [PHP settings](#php-settings-of-ap
 
 ### `nginx`
 
-nginx and PHP-FPM, in two containers.
+nginx and PHP-FPM, in two containers: PHP-FPM in the published image [`ghcr.io/yii2-extensions/fpm`][image], nginx in
+the official image. nginx starts once PHP-FPM answers its health check.
 
-| Destination                 | Mode      | Note                                                                                                                                                           |
-| --------------------------- | --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `compose.yaml`              | `replace` | Service `app` (PHP-FPM) and service `web` (`nginx:stable-alpine`, maps `APP_PORT` to port 80); `web` sees only `public/`, read-only; both have a health check. |
-| `docker/nginx/default.conf` | `replace` | Server block: root `/app/public`, the entry script to `app:9000`, refused paths, headers and the health route.                                                 |
-| `docker/php-fpm/Dockerfile` | `replace` | `php:8.5-fpm` with intl and `php.ini-development`.                                                                                                             |
+| Destination                 | Mode      | Note                                                                                                                                                                                                                                                                                                                |
+| --------------------------- | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `compose.yaml`              | `replace` | Service `app`: runs the [image](#published-images) `APP_IMAGE` (PHP-FPM on port 9000 of the project network, not published) with its own start and health check. Service `web`: runs `WEB_IMAGE`, `nginx:stable-alpine` by default, sees only `public/`, read-only, maps `APP_PORT` to port 80, has a health check. |
+| `docker/nginx/default.conf` | `replace` | Server block: root `/app/public`, the entry script to `app:9000`, refused paths, headers and the health route.                                                                                                                                                                                                      |
+
+The image brings PHP and its extensions, intl among them, and the PHP-FPM pool, which passes the environment of the
+container to PHP; the project holds no Dockerfile. `compose.yaml` passes `PHP_DISPLAY_ERRORS` (`1`),
+`SKIP_COMPOSER_INSTALL` (`true`) and `XDEBUG_MODE` (`develop`) to it, with the defaults and the reasons of
+[`apache`](#variables-of-apache); the PHP settings are those of [PHP settings of `apache`](#php-settings-of-apache).
+`WEB_IMAGE` names another nginx image or tag; the server block listens on port 80, as the official image does.
+
+Releases of this package before the image built PHP-FPM from `docker/php-fpm/Dockerfile` (`php:8.5-fpm` with intl and
+`php.ini-development`). The Composer run that updates the package rewrites `compose.yaml` and reports
+`docker/php-fpm/Dockerfile (yii2-framework/starter-runtime)` as an orphan; stop the containers with
+`docker compose down --rmi local` first, then `vendor/bin/scaffold prune --force` deletes it, and the next
+`docker compose up --detach --wait` pulls the image. `docker/nginx/default.conf` stays as it was.
 
 Without Docker, include the server block in the nginx configuration, then point `root` at the `public/` directory of the
 project and `fastcgi_pass` at your PHP-FPM. PHP-FPM must find the project under the same path as nginx, because nginx
@@ -483,13 +495,14 @@ also `= & , %`). They are settings: `.env` and the environment carry no key, pas
 
 ## Published images
 
-`apache`, `franken-php`, `franken-php-worker` and `road-runner` build no image: their `compose.yaml` runs a published
-image of [`yii2-extensions/docker-images`][image], `${APP_IMAGE:-ghcr.io/yii2-extensions/apache:8.5-debian-dev}`,
+The layers build no image: their `compose.yaml` runs a published image of [`yii2-extensions/docker-images`][image],
+`${APP_IMAGE:-ghcr.io/yii2-extensions/apache:8.5-debian-dev}`,
 `${APP_IMAGE:-ghcr.io/yii2-extensions/frankenphp:8.5-debian-dev}` or
-`${APP_IMAGE:-ghcr.io/yii2-extensions/road-runner:8.5-debian-dev}`: PHP 8.5, as `nginx`, in the `dev` variant of the
-image, which has Composer, Xdebug and Node.js and the development settings of the image in place of
-`php.ini-development`. The images are public: Docker pulls them without an account on the first start, for `linux/amd64`
-and `linux/arm64`. Set `APP_IMAGE` in `.env`, or in the environment, to run another tag or image:
+`${APP_IMAGE:-ghcr.io/yii2-extensions/road-runner:8.5-debian-dev}`, and the PHP-FPM service of `nginx`
+`${APP_IMAGE:-ghcr.io/yii2-extensions/fpm:8.5-debian-dev}`: PHP 8.5, in the `dev` variant of the image, which has
+Composer, Xdebug and Node.js and the development settings of the image in place of `php.ini-development`. The images are
+public: Docker pulls them without an account on the first start, for `linux/amd64` and `linux/arm64`. Set `APP_IMAGE` in
+`.env`, or in the environment, to run another tag or image:
 
 - **Rolling and frozen tags.** `8.5-debian-dev` is rebuilt every week from the latest release of the image, with the
   security fixes of PHP and Debian. Compose pulls it only when it is missing, so a project keeps the build it has until
@@ -561,14 +574,14 @@ RUN install-extensions gmp
 USER www-data
 ```
 
-Under `road-runner` or a FrankenPHP layer, start from `ghcr.io/yii2-extensions/road-runner:8.5-debian-dev` or
-`ghcr.io/yii2-extensions/frankenphp:8.5-debian-dev` instead. `docker compose up --detach --wait` builds it when it is
-missing; after a change to the Dockerfile, add `--build`. `image` names the result, so your build does not take the name
-of the published image, and `docker compose down --rmi local` removes it. An image built from another base must do what
-the published one does for the layer: start the server with the variables `compose.yaml` passes, run as any
-`APP_UID:APP_GID`, and provide the `healthcheck` command the health check runs, or set `healthcheck.test` in
-`compose.override.yaml`. Under `apache` it must also bring the rules of the virtual host that `public/.htaccess`
-inherits.
+Under the other layers, start from the image their `compose.yaml` names, such as
+`ghcr.io/yii2-extensions/fpm:8.5-debian-dev` for the `app` service of `nginx`. `docker compose up --detach --wait`
+builds it when it is missing; after a change to the Dockerfile, add `--build`. `image` names the result, so your build
+does not take the name of the published image, and `docker compose down --rmi local` removes it. An image built from
+another base must do what the published one does for the layer: start the server with the variables `compose.yaml`
+passes, run as any `APP_UID:APP_GID`, and provide the `healthcheck` command the health check runs, or set
+`healthcheck.test` in `compose.override.yaml`. Under `apache` it must also bring the rules of the virtual host that
+`public/.htaccess` inherits.
 
 ## What the server configuration does
 
@@ -604,12 +617,11 @@ Left to you:
 
 - **TLS.** The layers serve plain HTTP and ship no certificate or key. Terminate TLS in front of the container, or
   configure it in the server with a certificate and key you mount through `compose.override.yaml`.
-- **Production.** The images serve development: the `dev` variant of the image, or `php.ini-development` under `nginx`,
-  the project mounted from the host, and no `YII_ENV`, so the entry script runs in `dev` with the debugger. A production
-  image copies the application, uses `php.ini-production` (or the `prod` variant) and sets `YII_ENV=prod` in the
-  environment of the container; every image passes it to PHP. A PHP-FPM outside them passes it only when its pool sets
-  `clear_env = no` or names it with `env[...]`. Under `apache` and the FrankenPHP layers also set
-  `PHP_DISPLAY_ERRORS=0`, which the layer turns on.
+- **Production.** The images serve development: the `dev` variant of the image, the project mounted from the host, and
+  no `YII_ENV`, so the entry script runs in `dev` with the debugger. A production image copies the application, uses
+  `php.ini-production` (or the `prod` variant) and sets `YII_ENV=prod` in the environment of the container; every image
+  passes it to PHP. A PHP-FPM outside them passes it only when its pool sets `clear_env = no` or names it with
+  `env[...]`. Under every layer also set `PHP_DISPLAY_ERRORS=0`, which the layer turns on.
 - **Version headers.** `Server` and `X-Powered-By` stay at the defaults of each image; the `apache` image sends
   `Server: Apache` without a version and no `X-Powered-By`, the FrankenPHP image `Server: FrankenPHP Caddy` and no
   `X-Powered-By`.
@@ -619,12 +631,12 @@ Left to you:
 Every `compose.yaml` declares a health check, so `docker compose up --detach --wait` returns once the server answers and
 `docker compose ps` shows `healthy`. The probe runs inside the container and never reaches the application:
 
-| Layer                               | Probe                                                                                                                                                                                                                                               |
-| ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `apache`                            | The `healthcheck` command of the image asks `http://127.0.0.1:${APACHE_HTTP_PORT}/__health`, which Apache answers to the container only, through PHP-FPM, with a script of the image, outside the access log; 403 to any other client.              |
-| `franken-php`, `franken-php-worker` | The `healthcheck` command of the image asks `HEALTHCHECK_PATH` on `FRANKENPHP_HTTP_PORT`, by default `http://127.0.0.1:8080/.healthz`, which `Caddyfile` answers with 204 itself, without PHP, on the port that serves the application.             |
-| `nginx`                             | Service `web`: `http://127.0.0.1/.healthz`, answered with 204 by nginx. Service `app`: PHP-FPM accepts a connection on port 9000.                                                                                                                   |
-| `road-runner`                       | The `healthcheck` command of the image asks `HEALTHCHECK_PATH` on `ROADRUNNER_STATUS_ADDRESS`, by default `http://127.0.0.1:2114/health?plugin=http`, the status plugin of RoadRunner: 200 once a worker is ready, also while every worker is busy. |
+| Layer                               | Probe                                                                                                                                                                                                                                                   |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `apache`                            | The `healthcheck` command of the image asks `http://127.0.0.1:${APACHE_HTTP_PORT}/__health`, which Apache answers to the container only, through PHP-FPM, with a script of the image, outside the access log; 403 to any other client.                  |
+| `franken-php`, `franken-php-worker` | The `healthcheck` command of the image asks `HEALTHCHECK_PATH` on `FRANKENPHP_HTTP_PORT`, by default `http://127.0.0.1:8080/.healthz`, which `Caddyfile` answers with 204 itself, without PHP, on the port that serves the application.                 |
+| `nginx`                             | Service `web`: `http://127.0.0.1/.healthz`, answered with 204 by nginx. Service `app`: the `healthcheck` command of the image asks PHP-FPM for its ping page over FastCGI on port 9000, as nginx talks to it, and fails unless a worker answers `pong`. |
+| `road-runner`                       | The `healthcheck` command of the image asks `HEALTHCHECK_PATH` on `ROADRUNNER_STATUS_ADDRESS`, by default `http://127.0.0.1:2114/health?plugin=http`, the status plugin of RoadRunner: 200 once a worker is ready, also while every worker is busy.     |
 
 - A request through `public/index.php` would run the application for every probe: in `dev` the debugger keeps a record
   of each request and only the last 50, so a probe every ten seconds would push your own requests out of its history.
@@ -640,8 +652,9 @@ Every `compose.yaml` declares a health check, so `docker compose up --detach --w
   after a restart. `HEALTHCHECK_PATH=/ready?plugin=http` asks for an idle worker instead and answers 503 whenever every
   worker is busy, so a container whose workers stay busy through three probes in a row turns unhealthy; the layer does
   not ask for it.
-- The images ship the checks above; the layers keep them and set only the timings below, which replace the image's
-  (every 30 seconds, 5 seconds per probe, failures counted after 40 seconds).
+- The published images ship the checks above; the layers keep them and set only the timings below, which replace the
+  image's (every 30 seconds, 5 seconds per probe, failures counted after 40 seconds). The `web` service of `nginx`
+  declares its own.
 - Timings, the same in every layer: the first probe runs one second after the start and then every second
   (`start_interval: 1s`) for up to 30 seconds (`start_period`), where failures do not count; afterwards every ten
   seconds (`interval`), with three failures in a row (`retries`) making the container unhealthy, and three seconds per
@@ -761,11 +774,11 @@ composer update httpsoft/http-message yii2-extensions/franken-php    # a worker 
 composer remove yii2-framework/starter-runtime
 ```
 
-`--rmi local` also removes the image Compose built for the project; the image `apache`, the FrankenPHP layers or
-`road-runner` pulled stays in Docker for other projects, and `docker image rm` with its name removes it. `remove` takes
-the package out of `allowed-packages` and the layer out of `extra.scaffold.layer`; the files of the layer become
-orphans, and `prune --force` deletes the ones you did not edit. A worker layer gives `public/index.php` back to the
-starter. The application then runs with the PHP built-in server: `php -S localhost:8080 -t public public/router.php`.
+`--rmi local` also removes an image Compose built for the project from `compose.override.yaml`; the published images the
+layer pulled stay in Docker for other projects, and `docker image rm` with their names removes them. `remove` takes the
+package out of `allowed-packages` and the layer out of `extra.scaffold.layer`; the files of the layer become orphans,
+and `prune --force` deletes the ones you did not edit. A worker layer gives `public/index.php` back to the starter. The
+application then runs with the PHP built-in server: `php -S localhost:8080 -t public public/router.php`.
 
 `remove` also takes back what `add` wrote into `composer.json`, as `scaffold-lock.json` records it: the two
 `@php docker/host-user.php` entries, the requirements of a worker layer, and the sections and lists `add` created for

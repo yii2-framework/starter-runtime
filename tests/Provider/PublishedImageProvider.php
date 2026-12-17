@@ -32,6 +32,7 @@ final class PublishedImageProvider
         return [
             ...self::apacheLines(),
             ...self::frankenPhpLines(),
+            ...self::nginxLines(),
             ...self::roadRunnerLines(),
         ];
     }
@@ -46,6 +47,7 @@ final class PublishedImageProvider
             'franken-php Caddyfile' => ['layers/franken-php/Caddyfile'],
             'franken-php compose.yaml' => ['layers/franken-php/compose.yaml'],
             'franken-php-worker compose.yaml' => ['layers/franken-php-worker/compose.yaml'],
+            'nginx compose.yaml' => ['layers/nginx/compose.yaml'],
             'road-runner .rr.yaml' => ['layers/road-runner/.rr.yaml'],
             'road-runner compose.yaml' => ['layers/road-runner/compose.yaml'],
         ];
@@ -202,6 +204,45 @@ final class PublishedImageProvider
         }
 
         return $lines;
+    }
+
+    /**
+     * @return array<string, array{string, string}>
+     */
+    private static function nginxLines(): array
+    {
+        $file = 'layers/nginx/compose.yaml';
+
+        return [
+            'nginx compose.yaml app image' => [
+                $file,
+                '    image: "${APP_IMAGE:-ghcr.io/yii2-extensions/fpm:8.5-debian-dev}"',
+            ],
+            'nginx compose.yaml environment PHP_DISPLAY_ERRORS' => [
+                $file,
+                '      PHP_DISPLAY_ERRORS: "${PHP_DISPLAY_ERRORS:-1}"',
+            ],
+            'nginx compose.yaml environment SKIP_COMPOSER_INSTALL' => [
+                $file,
+                '      SKIP_COMPOSER_INSTALL: "${SKIP_COMPOSER_INSTALL:-true}"',
+            ],
+            'nginx compose.yaml environment XDEBUG_MODE' => [
+                $file,
+                '      XDEBUG_MODE: "${XDEBUG_MODE:-develop}"',
+            ],
+            'nginx compose.yaml web depends on a healthy app' => [
+                $file,
+                '        condition: service_healthy',
+            ],
+            'nginx compose.yaml web image' => [
+                $file,
+                '    image: "${WEB_IMAGE:-nginx:stable-alpine}"',
+            ],
+            'nginx compose.yaml web ports' => [
+                $file,
+                '      - "127.0.0.1:${APP_PORT:-8080}:80"',
+            ],
+        ];
     }
 
     /**

@@ -42,10 +42,10 @@ layers, and a project takes one of them:
 
 - extends the starter, so it is applied after the base application;
 - writes the server configuration and a `compose.yaml` that serves the application at `http://127.0.0.1:8080`, published
-  on the loopback address of the host only, with the project mounted in the container: `apache`, `franken-php`,
-  `franken-php-worker` and `road-runner` run the published images `ghcr.io/yii2-extensions/apache`,
-  `ghcr.io/yii2-extensions/frankenphp` and `ghcr.io/yii2-extensions/road-runner` of [`docker-images`][image], which
-  `APP_IMAGE` can replace, and `nginx` builds its PHP-FPM image from an official one;
+  on the loopback address of the host only, with the project mounted in the container, in a published image of
+  [`docker-images`][image] that `APP_IMAGE` can replace: `ghcr.io/yii2-extensions/apache`,
+  `ghcr.io/yii2-extensions/frankenphp` for both FrankenPHP layers, `ghcr.io/yii2-extensions/road-runner`, and
+  `ghcr.io/yii2-extensions/fpm` behind the official nginx image under `nginx`;
 - declares a health check that turns the container healthy about a second after the server answers, so
   `docker compose up --detach --wait` returns once the application can be opened;
 - runs PHP as the owner of the project: `docker/host-user.php`, which Composer runs after every install and update,

@@ -90,10 +90,6 @@
                 {
                     "from": "layers/nginx/docker/nginx/default.conf",
                     "to": "docker/nginx/default.conf"
-                },
-                {
-                    "from": "layers/nginx/docker/php-fpm/Dockerfile",
-                    "to": "docker/php-fpm/Dockerfile"
                 }
             ],
             "extends": ["yii2-framework/starter"]
