@@ -171,10 +171,7 @@ final class LayerProvider
 
         $apache = ['public/.htaccess'];
         $frankenPhp = ['Caddyfile'];
-        $nginx = [
-            'docker/nginx/default.conf',
-            'docker/php-fpm/Dockerfile',
-        ];
+        $nginx = ['docker/nginx/default.conf'];
 
         return [
             'apache to franken-php' => [
@@ -365,7 +362,6 @@ final class LayerProvider
                 ...$shared,
                 'compose.yaml' => 'layers/nginx/compose.yaml',
                 'docker/nginx/default.conf' => 'layers/nginx/docker/nginx/default.conf',
-                'docker/php-fpm/Dockerfile' => 'layers/nginx/docker/php-fpm/Dockerfile',
             ],
             'road-runner' => [
                 ...$shared,
