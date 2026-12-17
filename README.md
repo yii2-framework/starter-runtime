@@ -68,7 +68,7 @@ runtime package and `httpsoft/http-message` to the `require` section of the proj
 
 ## Quick start
 
-Start from an application created with `yii2-framework/starter`, which requires `php-forge/scaffold` `^0.6`, then add a
+Start from an application created with `yii2-framework/starter`, which requires `php-forge/scaffold` `^0.7`, then add a
 layer and start it:
 
 ```bash
