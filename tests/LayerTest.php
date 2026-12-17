@@ -264,7 +264,7 @@ final class LayerTest extends TestCase
         );
         self::assertStringContainsString(
             'The provider has no layer "tomcat". Available layers: apache, franken-php, franken-php-worker, nginx, '
-            . 'road-runner, memcached, mongodb, soap, yaml, xdebug-request.',
+            . 'road-runner, memcached, mongodb, soap, yaml, xdebug-request, vscode, phpstorm.',
             $result->errorOutput,
             'Error must list the layers.',
         );
@@ -401,6 +401,37 @@ final class LayerTest extends TestCase
             0,
             $project->run('status', '--exit-code')->exitCode,
             'Project must have no drift.',
+        );
+    }
+
+    public function testPhpStormLayerKeepsAnIdeaFileOfTheProject(): void
+    {
+        $project = ScaffoldProject::create('phpstorm-own');
+
+        // PhpStorm keeps other settings in the file, and scaffold merges no XML.
+        $own = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<project version=\"4\">\n"
+            . "  <component name=\"PhpIncludePathManager\" />\n</project>\n";
+
+        $project->write('.idea/php.xml', $own);
+
+        self::assertSame(
+            0,
+            $project->run('add', ScaffoldProject::PACKAGE, '--layer=nginx', '--layer=phpstorm', '--yes')->exitCode,
+            'Add must succeed.',
+        );
+        self::assertSame(
+            $own,
+            $project->read('.idea/php.xml'),
+            'File of the project must stay byte for byte.',
+        );
+        self::assertSame(
+            [
+                'provider' => ScaffoldProject::PACKAGE,
+                'mode' => 'preserve',
+                'status' => 'synced',
+            ],
+            $project->files()['.idea/php.xml'] ?? null,
+            "'.idea/php.xml' must be synced in mode 'preserve'.",
         );
     }
 
@@ -864,9 +895,52 @@ final class LayerTest extends TestCase
         );
         self::assertStringContainsString(
             'The provider ships its files through layers; select one of: apache, franken-php, franken-php-worker, '
-            . 'nginx, road-runner, memcached, mongodb, soap, yaml, xdebug-request.',
+            . 'nginx, road-runner, memcached, mongodb, soap, yaml, xdebug-request, vscode, phpstorm.',
             $result->errorOutput,
             'Error must list the layers.',
+        );
+    }
+
+    public function testVscodeLayerAddsItsConfigurationToALaunchFileOfTheProject(): void
+    {
+        $project = ScaffoldProject::create('vscode-own');
+
+        $project->write(
+            '.vscode/launch.json',
+            "{\n  \"version\": \"0.2.0\",\n  \"configurations\": [\n    {\n      \"name\": \"Mine\",\n"
+            . "      \"type\": \"node\",\n      \"request\": \"launch\"\n    }\n  ]\n}\n",
+        );
+
+        self::assertSame(
+            0,
+            $project->run('add', ScaffoldProject::PACKAGE, '--layer=nginx', '--layer=vscode', '--yes')->exitCode,
+            'Add must succeed.',
+        );
+        self::assertSame(
+            [
+                'version' => '0.2.0',
+                'configurations' => [
+                    [
+                        'name' => 'Mine',
+                        'type' => 'node',
+                        'request' => 'launch',
+                    ],
+                    [
+                        'name' => 'Listen for Xdebug',
+                        'type' => 'php',
+                        'request' => 'launch',
+                        'port' => 9003,
+                        'pathMappings' => ['/app' => '${workspaceFolder}'],
+                    ],
+                ],
+            ],
+            Json::decode($project->read('.vscode/launch.json')),
+            'Configuration of the layer must follow the one of the project.',
+        );
+        self::assertSame(
+            0,
+            $project->run('status', '--exit-code')->exitCode,
+            'Project must have no drift.',
         );
     }
 }

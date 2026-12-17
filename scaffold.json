@@ -24,6 +24,9 @@
         },
         "debug": {
             "summary": "Whether Xdebug debugs every request without a trigger."
+        },
+        "ide": {
+            "summary": "The IDE that listens to Xdebug, configured for the project."
         }
     },
     "layers": {
@@ -206,6 +209,39 @@
                     "to": "docker/xdebug.env"
                 }
             ]
+        },
+        "vscode": {
+            "summary": "Visual Studio Code, set to listen to Xdebug.",
+            "group": "ide",
+            "requires-groups": ["runtime"],
+            "copy": [
+                {
+                    "from": "layers/vscode/launch.json",
+                    "to": ".vscode/launch.json"
+                },
+                {
+                    "from": "layers/vscode/extensions.json",
+                    "to": ".vscode/extensions.json"
+                }
+            ],
+            "modes": {
+                ".vscode/extensions.json": "append",
+                ".vscode/launch.json": "append"
+            }
+        },
+        "phpstorm": {
+            "summary": "PhpStorm, with the server app mapped to /app in a new project.",
+            "group": "ide",
+            "requires-groups": ["runtime"],
+            "copy": [
+                {
+                    "from": "layers/phpstorm/php.xml",
+                    "to": ".idea/php.xml"
+                }
+            ],
+            "modes": {
+                ".idea/php.xml": "preserve"
+            }
         }
     }
 }

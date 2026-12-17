@@ -40,7 +40,8 @@ layers, and a project takes one layer of the group `runtime`:
 
 and any number of the group `extensions`, the PHP extensions the images do not load, built into the image of the
 project: `memcached`, `mongodb`, `soap` and `yaml`; and at most one of the group `debug`: `xdebug-request`, which makes
-Xdebug connect to the IDE at every request, without a trigger.
+Xdebug connect to the IDE at every request, without a trigger; and at most one of the group `ide`: `vscode` or
+`phpstorm`, which configure the IDE to listen to Xdebug.
 
 `scaffold.json` declares everything a layer brings, so nothing about it is written anywhere else. Every runtime layer:
 

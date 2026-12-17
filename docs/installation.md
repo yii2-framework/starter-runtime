@@ -44,8 +44,8 @@ is written in mode `replace`: a release of this package updates it on the next C
 file is skipped and reported by `vendor/bin/scaffold status`.
 
 The layers come in groups. A project takes one layer of `runtime`, the five servers, any number of `extensions`, the PHP
-extensions to build into the image (see [Extensions](#extensions)), and at most one of `debug` (see
-[Debugging every request](#debugging-every-request)), in one `add`:
+extensions to build into the image (see [Extensions](#extensions)), at most one of `debug` (see
+[Debugging every request](#debugging-every-request)) and at most one of `ide` (see [IDE](#ide)), in one `add`:
 
 ```bash
 vendor/bin/scaffold add yii2-framework/starter-runtime --layer=nginx --layer=yaml --layer=soap --yes
@@ -559,6 +559,24 @@ docker compose up --detach --wait
 - Under `franken-php-worker` and `road-runner`, `XDEBUG_MODE` stays `off`, so the layer alone changes nothing there: set
   `XDEBUG_MODE=develop,debug` in `.env` as well. Xdebug then connects when a worker boots, not at each request (see
   [Published images](#published-images), Xdebug).
+
+### IDE
+
+The layers of the group `ide` configure the IDE that listens to Xdebug on port 9003 and maps `/app` to the project:
+
+| Layer      | Files                                            | Mode       |
+| ---------- | ------------------------------------------------ | ---------- |
+| `vscode`   | `.vscode/launch.json`, `.vscode/extensions.json` | `append`   |
+| `phpstorm` | `.idea/php.xml`                                  | `preserve` |
+
+- `vscode` adds the configuration `Listen for Xdebug` (`type` `php`, `port` 9003, `pathMappings` from `/app` to
+  `${workspaceFolder}`) and recommends the extension `xdebug.php-debug`. Both files are merged as JSON: the
+  configurations and recommendations of the project stay, the ones of the layer follow them. A file with comments, which
+  Visual Studio Code accepts, is not JSON and fails the merge.
+- `phpstorm` writes the server `app`, the name `PHP_IDE_CONFIG` gives PhpStorm, at `localhost:8080`, mapping the project
+  to `/app`. A project that already has `.idea/php.xml` keeps it, because PhpStorm stores other settings there and the
+  file is not merged: add the server `app` with the mapping to `/app` under Settings, PHP, Servers.
+- Neither layer changes `.gitignore`: commit the files to share them, or ignore the directory.
 
 ## Published images
 
