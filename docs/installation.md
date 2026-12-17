@@ -5,8 +5,8 @@ This guide adds one runtime layer of `yii2-framework/starter-runtime` to an appl
 
 ## Requirements
 
-- An application built from `yii2-framework/starter`, which requires [`php-forge/scaffold`][scaffold] `^0.6`: from that
-  version `remove` takes back what `add` wrote into `composer.json` (see [Removing the layer](#removing-the-layer)). An
+- An application built from `yii2-framework/starter`, which requires [`php-forge/scaffold`][scaffold] `^0.7`: its
+  `remove` takes back what `add` wrote into `composer.json` (see [Removing the layer](#removing-the-layer)). An
   application created with an older starter gets it with `composer update yii2-framework/starter php-forge/scaffold`.
 - PHP `8.3` or later on the host, for Composer and the console commands. On PHP 8.6 add `--ignore-platform-req=php` to
   the Composer commands until `ezyang/htmlpurifier`, a requirement of Yii 22.0, allows it.

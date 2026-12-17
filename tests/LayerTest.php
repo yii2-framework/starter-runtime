@@ -520,7 +520,7 @@ final class LayerTest extends TestCase
         self::assertStringContainsString(
             'composer.json requires new packages (' . implode(', ', array_keys($requirements))
             . '); run "composer update" to install them.',
-            $added->output,
+            $added->errorOutput,
             'Add must ask for a Composer update.',
         );
 
@@ -627,7 +627,7 @@ final class LayerTest extends TestCase
         self::assertStringContainsString(
             'composer.json requires new packages (' . implode(', ', array_keys($requirements))
             . '); run "composer update" to install them.',
-            $added->output,
+            $added->errorOutput,
             'Add must require the packages of the new layer.',
         );
         self::assertSame(
