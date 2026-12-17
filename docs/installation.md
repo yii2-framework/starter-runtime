@@ -13,10 +13,10 @@ This guide adds one runtime layer of `yii2-framework/starter-runtime` to an appl
 - For `road-runner`, the `sockets` extension in the PHP of the host as well: Composer checks it when it installs
   `yii2-extensions/road-runner` on the host, although the workers run in the image, which has it. Without it, add
   `--ignore-platform-req=ext-sockets` to the Composer commands.
-- Docker Engine `25.0` or later with the Compose plugin (`docker compose`) `2.24.0` or later. The first start of
-  `nginx`, `franken-php` and `franken-php-worker` pulls the base image of the layer and builds the image of the
-  application; the first start of `apache` and `road-runner` pulls a published image, `ghcr.io/yii2-extensions/apache`
-  or `ghcr.io/yii2-extensions/road-runner`, from the GitHub Container Registry, about 770 and 740 MB unpacked, without
+- Docker Engine `25.0` or later with the Compose plugin (`docker compose`) `2.24.0` or later. The first start of `nginx`
+  pulls the base image of the layer and builds the image of the application; the first start of the other layers pulls a
+  published image, `ghcr.io/yii2-extensions/apache`, `ghcr.io/yii2-extensions/frankenphp` or
+  `ghcr.io/yii2-extensions/road-runner`, from the GitHub Container Registry, about 770, 820 and 740 MB unpacked, without
   an account (see [Published images](#published-images)), so it needs the network once. The health checks of the layers
   probe once a second while the container starts (`start_interval`), which needs both versions: Docker Engine supports
   the setting from 25.0, Compose 2.24.0 is the first release that passes it to Docker, and Compose 2.24.0 to 5.0 refuse
@@ -312,42 +312,100 @@ sends it the path of the entry script.
 
 ### `franken-php`
 
-FrankenPHP in classic mode, in one container: the `Caddyfile` declares no worker, so every request runs
-`public/index.php` from the start, as under PHP-FPM.
+FrankenPHP in classic mode, in one container of the published image [`ghcr.io/yii2-extensions/frankenphp`][image]: every
+request runs `public/index.php` from the start, as under PHP-FPM.
 
-| Destination                     | Mode      | Note                                                                                                                     |
-| ------------------------------- | --------- | ------------------------------------------------------------------------------------------------------------------------ |
-| `Caddyfile`                     | `replace` | `public/` over plain HTTP on port 8080, refused paths, headers, the health route and an access log.                      |
-| `compose.yaml`                  | `replace` | Service `app`: builds `docker/franken-php`, runs `frankenphp run --config /app/Caddyfile`, maps `APP_PORT` to port 8080. |
-| `docker/franken-php/Dockerfile` | `replace` | `dunglas/frankenphp:1-php8.5` with intl and `php.ini-development`.                                                       |
+| Destination    | Mode      | Note                                                                                                                                                                                                  |
+| -------------- | --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Caddyfile`    | `replace` | `public/` over plain HTTP, refused paths, headers, the health route and an access log, in the mode `FRANKENPHP_MODE` names; port, paths and mode from [variables](#variables-of-franken-php).         |
+| `compose.yaml` | `replace` | Service `app`: runs the [image](#published-images) `APP_IMAGE` with its own start and health check, passes the [variables](#variables-of-franken-php) to the container, maps `APP_PORT` to port 8080. |
 
-Caddy keeps its state under `/tmp/caddy` in the container (`XDG_CONFIG_HOME`, `XDG_DATA_HOME`): the directories the
-image sets belong to root. Its admin endpoint stays at the Caddy default, `localhost:2019` inside the container;
-`compose.yaml` does not publish it, and its health check replaces the one of the image, which reads that endpoint.
+The image brings PHP and its extensions, intl among them, and starts `frankenphp run` with the `Caddyfile` of the
+project, from the project root; the project holds no Dockerfile. Caddy keeps its state under `/tmp/frankenphp` in the
+container, and its admin API is off.
 
 Without Docker, a FrankenPHP build with the intl extension serves the project with `frankenphp run --config Caddyfile`,
-run from the project root.
+run from the project root: every variable the `Caddyfile` reads has the default of the image.
 
 ### `franken-php-worker`
 
-FrankenPHP in worker mode, in one container: the `Caddyfile` declares `public/index.php` as the worker script, so each
-worker thread builds the application once and then answers request after request with it. FrankenPHP starts two worker
-threads per CPU core.
+FrankenPHP in worker mode, in one container of the same image: `FRANKENPHP_MODE=worker` makes the `Caddyfile` declare
+`public/index.php` as the worker script, so each worker thread builds the application once and then answers request
+after request with it. FrankenPHP starts two worker threads per CPU core; `FRANKENPHP_WORKER_COUNT` in the `environment`
+of `compose.override.yaml` sets another number.
 
-| Destination                     | Mode      | Note                                                                                                                                                                            |
-| ------------------------------- | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `Caddyfile`                     | `replace` | The one of `franken-php` with `worker public/index.php` in the `frankenphp` global option.                                                                                      |
-| `compose.yaml`                  | `replace` | The service of `franken-php`.                                                                                                                                                   |
-| `config/container/runtime.php`  | `replace` | The PSR-17 factories of `httpsoft/http-message`, with which the PSR bridge builds the requests and the responses; `config/web.php` merges them into `container`.                |
-| `docker/franken-php/Dockerfile` | `replace` | `dunglas/frankenphp:1-php8.5` with intl and `php.ini-development`.                                                                                                              |
-| `public/index.php`              | `replace` | Takes the place of the entry script of the starter: builds `yii2\extensions\psrbridge\http\Application` from `config/web.php` and runs `yii2\extensions\frankenphp\FrankenPHP`. |
+| Destination                    | Mode      | Note                                                                                                                                                                            |
+| ------------------------------ | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Caddyfile`                    | `replace` | The one of `franken-php`.                                                                                                                                                       |
+| `compose.yaml`                 | `replace` | The service of `franken-php` with `FRANKENPHP_MODE=worker` and the admin API on a socket of the container.                                                                      |
+| `config/container/runtime.php` | `replace` | The PSR-17 factories of `httpsoft/http-message`, with which the PSR bridge builds the requests and the responses; `config/web.php` merges them into `container`.                |
+| `public/index.php`             | `replace` | Takes the place of the entry script of the starter: builds `yii2\extensions\psrbridge\http\Application` from `config/web.php` and runs `yii2\extensions\frankenphp\FrankenPHP`. |
 
 `add` writes `yii2-extensions/franken-php` `^0.5` and `httpsoft/http-message` `^1.1` into `require`; Composer installs
-`yii2-extensions/psr-bridge` with them. The admin endpoint and the state directories of Caddy are those of
-`franken-php`.
+`yii2-extensions/psr-bridge` with them. `compose.yaml` turns the admin API on at `unix//tmp/frankenphp-admin.sock`,
+which only processes of the container reach, so the workers can be restarted after a change (see
+[Working with a worker layer](#working-with-a-worker-layer)).
 
-Without Docker, a FrankenPHP build with the intl extension serves the project with `frankenphp run --config Caddyfile`,
-run from the project root.
+Without Docker, run `FRANKENPHP_MODE=worker frankenphp run --config Caddyfile` from the project root, with a FrankenPHP
+build that has the intl extension. Nothing sets `FRANKENPHP_ADMIN_ADDRESS` there, so the admin API is off and a changed
+class is served once that process is restarted; started with `FRANKENPHP_ADMIN_ADDRESS=unix//tmp/frankenphp-admin.sock`
+too, the workers restart with the `curl` command of [Working with a worker layer](#working-with-a-worker-layer), run on
+the host without `docker compose exec app`.
+
+#### Updating a project that used the local build of FrankenPHP
+
+Releases of this package before the image built their own image from `docker/franken-php/Dockerfile`
+(`dunglas/frankenphp:1-php8.5` with intl and `php.ini-development`) and ran `frankenphp run` with a `curl` health check.
+The Composer run that updates the package rewrites `Caddyfile` and `compose.yaml` and reports the Dockerfile, which the
+layer no longer ships:
+
+```text
+[scaffold] 1 orphaned file no allowed provider ships anymore; run "vendor/bin/scaffold prune" to review.
+[scaffold]   docker/franken-php/Dockerfile (yii2-framework/starter-runtime)
+```
+
+Stop the containers with `docker compose down --rmi local` first, which also removes the image Compose built from the
+Dockerfile; the next `docker compose up --detach --wait` pulls the published image. `vendor/bin/scaffold prune --force`
+deletes the Dockerfile and its directory, unless you edited it. An edited `Caddyfile` or `compose.yaml` is not rewritten
+(`vendor/bin/scaffold status` reports a `conflict`): take the new one with `vendor/bin/scaffold reapply <file> --force`
+and move your changes to `compose.override.yaml`. An earlier `Caddyfile` does not read the variables of the image, and
+the entrypoint warns about it at every start (`/app/Caddyfile does not read FRANKENPHP_HTTP_PORT HEALTHCHECK_PATH`).
+
+What changes for the application:
+
+- **PHP settings.** The `PHP_*` variables of the image replace `php.ini-development`, as under `apache` (see
+  [PHP settings of `apache`](#php-settings-of-apache)): `memory_limit` is `256M`, the shell functions are disabled,
+  `display_errors` follows `PHP_DISPLAY_ERRORS`, which the layer turns on, and `max_execution_time` counts wall-clock
+  time. The image runs without the JIT and with Xdebug in `dev`.
+- **Admin API.** The admin API of Caddy is off under `franken-php` and on a Unix socket of the container under
+  `franken-php-worker`, where it was `localhost:2019`.
+- **Health check.** The `healthcheck` command of the image asks `/.healthz`, which the `Caddyfile` answers with 204 to
+  the container only, as before; it needs no `curl`.
+
+#### Variables of `franken-php`
+
+`Caddyfile` reads its port, mode, workers, restart count, admin address, health path and public directory from
+environment variables, written as `{$NAME:default}`, which Caddy expands. They carry the names of the image and its
+defaults, and the entrypoint of the image always sets them, so the file agrees with the image and serves unchanged where
+nothing sets them, as with `frankenphp run` on the host. `compose.yaml` of both FrankenPHP layers passes these to the
+container, from `.env` or from the environment of `docker compose`:
+
+| Variable                   | Default                                                             | Read by                                                                                                                                                                                                                                      |
+| -------------------------- | ------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `APP_IMAGE`                | `ghcr.io/yii2-extensions/frankenphp:8.5-debian-dev`                 | `image` of `compose.yaml`; see [Published images](#published-images).                                                                                                                                                                        |
+| `FRANKENPHP_HTTP_PORT`     | `8080`                                                              | The site address of `Caddyfile` and the health check. The `ports` entry keeps port 8080 of the container: for another port, also replace it in `compose.override.yaml` with `ports: !override [...]`, which needs Compose `2.24.4` or later. |
+| `FRANKENPHP_MAX_REQUESTS`  | `0`                                                                 | `max_requests`: the requests after which FrankenPHP restarts a PHP thread, a worker included; `0` never restarts one.                                                                                                                        |
+| `FRANKENPHP_ADMIN_ADDRESS` | `off`; `unix//tmp/frankenphp-admin.sock` under `franken-php-worker` | `admin`: off, a Unix socket or a loopback `host:port` of the container.                                                                                                                                                                      |
+| `FRANKENPHP_STOP_TIMEOUT`  | `7`                                                                 | The image: seconds a stop may take before the requests still running are cut; keep it below the 10-second stop timeout of Compose.                                                                                                           |
+| `HEALTHCHECK_PATH`         | `/.healthz`                                                         | The `@health` matcher of `Caddyfile` and the health check. See [Health checks](#health-checks).                                                                                                                                              |
+| `PHP_DISPLAY_ERRORS`       | `1`                                                                 | PHP errors in the answer, as `php.ini-development` shows them; the image defaults to `0`.                                                                                                                                                    |
+| `SKIP_COMPOSER_INSTALL`    | `true`                                                              | The entrypoint of the image: `false` runs `composer install` in the container when `vendor/` is missing, with the scripts of the project.                                                                                                    |
+| `XDEBUG_MODE`              | `develop`; `off` under `franken-php-worker`                         | Xdebug, in the `dev` variant; under `franken-php-worker` a mode such as `develop` or `debug` applies to the boot of each worker only and slows every page.                                                                                   |
+
+`franken-php-worker` also sets `FRANKENPHP_MODE=worker`, which `Caddyfile` reads to import the worker; `franken-php`
+leaves the default, `classic`. `FRANKENPHP_WORKER_COUNT` and `APP_PUBLIC_DIR` are not passed: the image sets two workers
+per CPU and `public`, and `compose.override.yaml` can set them. The image stops the container with a remedy for an
+invalid port, restart count, admin address, stop bound or health path.
 
 ### `road-runner`
 
@@ -425,10 +483,11 @@ also `= & , %`). They are settings: `.env` and the environment carry no key, pas
 
 ## Published images
 
-`apache` and `road-runner` build no image: their `compose.yaml` runs a published image of
-[`yii2-extensions/docker-images`][image], `${APP_IMAGE:-ghcr.io/yii2-extensions/apache:8.5-debian-dev}` or
-`${APP_IMAGE:-ghcr.io/yii2-extensions/road-runner:8.5-debian-dev}`: PHP 8.5, as the other layers, in the `dev` variant
-of the image, which has Composer, Xdebug and Node.js and the development settings of the image in place of
+`apache`, `franken-php`, `franken-php-worker` and `road-runner` build no image: their `compose.yaml` runs a published
+image of [`yii2-extensions/docker-images`][image], `${APP_IMAGE:-ghcr.io/yii2-extensions/apache:8.5-debian-dev}`,
+`${APP_IMAGE:-ghcr.io/yii2-extensions/frankenphp:8.5-debian-dev}` or
+`${APP_IMAGE:-ghcr.io/yii2-extensions/road-runner:8.5-debian-dev}`: PHP 8.5, as `nginx`, in the `dev` variant of the
+image, which has Composer, Xdebug and Node.js and the development settings of the image in place of
 `php.ini-development`. The images are public: Docker pulls them without an account on the first start, for `linux/amd64`
 and `linux/arm64`. Set `APP_IMAGE` in `.env`, or in the environment, to run another tag or image:
 
@@ -438,27 +497,29 @@ and `linux/arm64`. Set `APP_IMAGE` in `.env`, or in the environment, to run anot
   `8.5-debian-dev-v2.8.0`, never changes: use it when every machine must run the same image. The tags and releases are
   listed in the [image documentation][image-tags]; PHP `8.3`, `8.4` and `8.6` and the variants `prod` and `full` have
   the same tags.
-- **What the image does at the start.** Its entrypoint prints a banner, creates `runtime/`, `public/assets/` and an
-  empty `public/uploads/` in the project when they are missing (Git does not list an empty directory), checks the
-  variables of its server and stops with a remedy for an invalid one, and starts the server: `supervisord` with Apache
-  and PHP-FPM under `apache`, `rr serve -c /app/.rr.yaml -w /app` under `tini` under `road-runner`. It does not run
-  Composer: `SKIP_COMPOSER_INSTALL` is `true`, because Composer runs on the host, where `docker/host-user.php` writes
-  `.env`. Without `vendor/`, `road-runner` stops the container, and `--wait` fails, within a few seconds, with
-  `Failed opening required '/app/public/../vendor/autoload.php'` in `docker compose logs app`; `apache` turns healthy
-  and shows that error on every page.
-- **Environment.** The banner shows `YII_ENV` and `YII_DEBUG` of the container, `production` and `false` when they are
-  unset, as the layers leave them; the entry script then runs the application in `dev`, with the debugger, as it always
-  has. Set `YII_ENV` in the `environment` of `compose.override.yaml` to change it, as under the other layers.
+- **What the image does at the start.** Its entrypoint prints a banner, creates `runtime/` and `public/assets/` in the
+  project when they are missing, checks the variables of its server and stops with a remedy for an invalid one, and
+  starts the server: `supervisord` with Apache and PHP-FPM under `apache`, `rr serve -c /app/.rr.yaml -w /app` under
+  `tini` under `road-runner`, and `frankenphp run --config /app/Caddyfile` under `tini` under the FrankenPHP layers. It
+  does not run Composer: `SKIP_COMPOSER_INSTALL` is `true`, because Composer runs on the host, where
+  `docker/host-user.php` writes `.env`. Without `vendor/`, `road-runner` stops the container, and `--wait` fails, within
+  a few seconds, with `Failed opening required '/app/public/../vendor/autoload.php'` in `docker compose logs app`;
+  `apache` turns healthy and shows that error on every page.
+- **Environment.** The banner shows `YII_ENV` and `YII_DEBUG` of the container, `not set` when they are unset, as the
+  layers leave them; the entry script then runs the application in `dev`, with the debugger, as it always has. Set
+  `YII_ENV` in the `environment` of `compose.override.yaml` to change it, as under the other layers.
 - **PHP settings.** OPcache runs in every variant. In `dev` it checks the files for changes, so a changed file shows on
   the next request (under `road-runner`, a changed view; a class needs `rr reset`); in `prod` it does not, and a changed
   file is served only after a restart of the container (`rr reset` under `road-runner`). `prod` has no Composer and no
   Xdebug, and under `apache` it marks the session cookie `secure` and `SameSite=Strict`. Under `apache` the settings of
   PHP-FPM come from variables; see [PHP settings of `apache`](#php-settings-of-apache).
-- **Xdebug** is loaded in `dev` and `full`. `road-runner` turns it off (`XDEBUG_MODE=off`): with the mode `develop`,
-  which Xdebug takes when nothing sets it, a page of the starter took about 4.4 ms instead of 2.2 ms. `apache` keeps
-  `develop`, for the reason given in [PHP settings of `apache`](#php-settings-of-apache). To debug, set the mode and the
-  client in `compose.override.yaml`; under `apache` also lift the 30-second bound of a request, which a breakpoint would
-  reach:
+- **Xdebug** is loaded in `dev` and `full`. `road-runner` and `franken-php-worker` turn it off (`XDEBUG_MODE=off`): with
+  the mode `develop`, which Xdebug takes when nothing sets it, a page of the starter took about 4.4 ms instead of 2.2 ms
+  under `road-runner` and 8 ms instead of 4 ms under `franken-php-worker`, where Xdebug debugs the boot of a worker
+  only. `apache` and `franken-php` keep `develop`, for the reason given in
+  [PHP settings of `apache`](#php-settings-of-apache); debug the requests through `franken-php`. To debug, set the mode
+  and the client in `compose.override.yaml`; under `apache` also lift the 30-second bound of a request, which a
+  breakpoint would reach:
 
   ```yaml
   services:
@@ -471,10 +532,10 @@ and `linux/arm64`. Set `APP_IMAGE` in `.env`, or in the environment, to run anot
         - "host.docker.internal:host-gateway"
   ```
 
-- **Home and Composer.** The layers run the image as `APP_UID:APP_GID`, while the home directories of the image belong
-  to `www-data`, so `compose.yaml` sets `HOME=/tmp` and `COMPOSER_HOME=/tmp/.composer`: Composer and other tools run
-  with `docker compose exec app` can write their configuration and cache there, inside the container, until it is
-  removed.
+- **Home and Composer.** `apache` and `road-runner` run the image as `APP_UID:APP_GID`, while the home directories of
+  the image belong to `www-data`, so their `compose.yaml` sets `HOME=/tmp` and `COMPOSER_HOME=/tmp/.composer`: Composer
+  and other tools run with `docker compose exec app` can write their configuration and cache there, inside the
+  container, until it is removed.
 - **Other settings of the image**, such as `WAIT_FOR_SERVICES` or `YII_RUN_MIGRATIONS`, and `ROADRUNNER_CONFIG` or the
   `PHP_*` settings of each server, are read only when the `environment` of `compose.override.yaml` sets them; the [image
   documentation][image-configuration] lists them.
@@ -500,13 +561,14 @@ RUN install-extensions gmp
 USER www-data
 ```
 
-Under `road-runner`, start from `ghcr.io/yii2-extensions/road-runner:8.5-debian-dev` instead.
-`docker compose up --detach --wait` builds it when it is missing; after a change to the Dockerfile, add `--build`.
-`image` names the result, so your build does not take the name of the published image, and
-`docker compose down --rmi local` removes it. An image built from another base must do what the published one does for
-the layer: start the server with the variables `compose.yaml` passes, run as any `APP_UID:APP_GID`, and provide the
-`healthcheck` command the health check runs, or set `healthcheck.test` in `compose.override.yaml`. Under `apache` it
-must also bring the rules of the virtual host that `public/.htaccess` inherits.
+Under `road-runner` or a FrankenPHP layer, start from `ghcr.io/yii2-extensions/road-runner:8.5-debian-dev` or
+`ghcr.io/yii2-extensions/frankenphp:8.5-debian-dev` instead. `docker compose up --detach --wait` builds it when it is
+missing; after a change to the Dockerfile, add `--build`. `image` names the result, so your build does not take the name
+of the published image, and `docker compose down --rmi local` removes it. An image built from another base must do what
+the published one does for the layer: start the server with the variables `compose.yaml` passes, run as any
+`APP_UID:APP_GID`, and provide the `healthcheck` command the health check runs, or set `healthcheck.test` in
+`compose.override.yaml`. Under `apache` it must also bring the rules of the virtual host that `public/.htaccess`
+inherits.
 
 ## What the server configuration does
 
@@ -542,14 +604,15 @@ Left to you:
 
 - **TLS.** The layers serve plain HTTP and ship no certificate or key. Terminate TLS in front of the container, or
   configure it in the server with a certificate and key you mount through `compose.override.yaml`.
-- **Production.** The images serve development: `php.ini-development`, or the `dev` variant of the image under `apache`
-  and `road-runner`, the project mounted from the host, and no `YII_ENV`, so the entry script runs in `dev` with the
-  debugger. A production image copies the application, uses `php.ini-production` (or the `prod` variant) and sets
-  `YII_ENV=prod` in the environment of the container; every image passes it to PHP. A PHP-FPM outside them passes it
-  only when its pool sets `clear_env = no` or names it with `env[...]`. Under `apache` also set `PHP_DISPLAY_ERRORS=0`,
-  which the layer turns on.
+- **Production.** The images serve development: the `dev` variant of the image, or `php.ini-development` under `nginx`,
+  the project mounted from the host, and no `YII_ENV`, so the entry script runs in `dev` with the debugger. A production
+  image copies the application, uses `php.ini-production` (or the `prod` variant) and sets `YII_ENV=prod` in the
+  environment of the container; every image passes it to PHP. A PHP-FPM outside them passes it only when its pool sets
+  `clear_env = no` or names it with `env[...]`. Under `apache` and the FrankenPHP layers also set
+  `PHP_DISPLAY_ERRORS=0`, which the layer turns on.
 - **Version headers.** `Server` and `X-Powered-By` stay at the defaults of each image; the `apache` image sends
-  `Server: Apache` without a version and no `X-Powered-By`.
+  `Server: Apache` without a version and no `X-Powered-By`, the FrankenPHP image `Server: FrankenPHP Caddy` and no
+  `X-Powered-By`.
 
 ## Health checks
 
@@ -559,7 +622,7 @@ Every `compose.yaml` declares a health check, so `docker compose up --detach --w
 | Layer                               | Probe                                                                                                                                                                                                                                               |
 | ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `apache`                            | The `healthcheck` command of the image asks `http://127.0.0.1:${APACHE_HTTP_PORT}/__health`, which Apache answers to the container only, through PHP-FPM, with a script of the image, outside the access log; 403 to any other client.              |
-| `franken-php`, `franken-php-worker` | `http://127.0.0.1:8080/.healthz`, answered with 204 by Caddy on the port that serves the application.                                                                                                                                               |
+| `franken-php`, `franken-php-worker` | The `healthcheck` command of the image asks `HEALTHCHECK_PATH` on `FRANKENPHP_HTTP_PORT`, by default `http://127.0.0.1:8080/.healthz`, which `Caddyfile` answers with 204 itself, without PHP, on the port that serves the application.             |
 | `nginx`                             | Service `web`: `http://127.0.0.1/.healthz`, answered with 204 by nginx. Service `app`: PHP-FPM accepts a connection on port 9000.                                                                                                                   |
 | `road-runner`                       | The `healthcheck` command of the image asks `HEALTHCHECK_PATH` on `ROADRUNNER_STATUS_ADDRESS`, by default `http://127.0.0.1:2114/health?plugin=http`, the status plugin of RoadRunner: 200 once a worker is ready, also while every worker is busy. |
 
@@ -569,17 +632,16 @@ Every `compose.yaml` declares a health check, so `docker compose up --detach --w
   log. Any other client gets the 403 of a hidden path, or under `road-runner`, which has no such route, the 404 of Yii.
   Under `apache` the probe also checks that PHP-FPM answers; `/health` stays a path of the application
   (`ENABLE_HEALTH_ENDPOINT=false`).
-- Under `franken-php-worker` Caddy opens the port once the workers have started, and under `road-runner` the status
-  plugin reports ready once a worker has. Under both, an entry script that fails while it starts stops the container,
-  and `--wait` fails within seconds.
+- Under `road-runner` the status plugin reports ready once a worker has, so an entry script that fails while it starts
+  stops the container and `--wait` fails within seconds. Under `franken-php-worker` Caddy answers the probe while the
+  workers still boot: `--wait` returns, and a worker that fails at its boot ends the container with status 1 about three
+  seconds after the start (`docker compose ps --all` shows `Exited (1)`, `docker compose logs app` the error).
 - Under `road-runner`, `/health?plugin=http` answers 503 while no worker can serve, for example when the workers fail
   after a restart. `HEALTHCHECK_PATH=/ready?plugin=http` asks for an idle worker instead and answers 503 whenever every
   worker is busy, so a container whose workers stay busy through three probes in a row turns unhealthy; the layer does
   not ask for it.
-- The FrankenPHP image ships its own check, which reads the admin endpoint 30 seconds after the start, and the admin
-  endpoint answers before the workers have started; the layers replace it. The Apache and RoadRunner images ship the
-  checks above; `apache` and `road-runner` keep them and set only the timings below, which replace the image's (every 30
-  seconds, 5 seconds per probe, failures counted after 40 seconds).
+- The images ship the checks above; the layers keep them and set only the timings below, which replace the image's
+  (every 30 seconds, 5 seconds per probe, failures counted after 40 seconds).
 - Timings, the same in every layer: the first probe runs one second after the start and then every second
   (`start_interval: 1s`) for up to 30 seconds (`start_period`), where failures do not count; afterwards every ten
   seconds (`interval`), with three failures in a row (`retries`) making the container unhealthy, and three seconds per
@@ -622,17 +684,18 @@ components again for every request, and keeps `db` and `cache`; the configuratio
   changed class, configuration file or other file the worker already loaded is served once the workers restart:
 
   ```bash
-  docker compose exec app curl --request POST http://localhost:2019/frankenphp/workers/restart    # franken-php-worker
-  docker compose exec app rr reset                                                                  # road-runner
+  docker compose exec app curl --unix-socket /tmp/frankenphp-admin.sock --request POST \
+      http://localhost/frankenphp/workers/restart    # franken-php-worker
+  docker compose exec app rr reset                    # road-runner
   ```
 
   `docker compose restart app` restarts the container, which works for both.
 
 - **Recycling.** Under `franken-php-worker` the worker script returns after 1000 requests, or when memory reaches 90% of
-  `memory_limit` (128M in `php.ini-development` and in the RoadRunner image), and FrankenPHP starts it again;
-  `MAX_REQUESTS` in the environment of the container, set in `compose.override.yaml`, changes the number of requests.
-  Under `road-runner`, `max_jobs` in `.rr.yaml` replaces a worker after 1000 requests, and at 90% of `memory_limit` the
-  worker declines new requests, so RoadRunner hands them to a new one.
+  `memory_limit` (`256M`, `PHP_MEMORY_LIMIT` of the images), and FrankenPHP starts it again; `MAX_REQUESTS` in the
+  environment of the container, set in `compose.override.yaml`, changes the number of requests. Under `road-runner`,
+  `max_jobs` in `.rr.yaml` replaces a worker after 1000 requests, and at 90% of `memory_limit` the worker declines new
+  requests, so RoadRunner hands them to a new one.
 - **Sessions.** The entry script turns off `session.use_cookies`: the bridge sends the session cookie, signed with the
   cookie validation key, in the response. It also sets the `useSession` property of the application to `false`, so a
   request opens the session only when the application reads it, as under a classic server.
@@ -663,8 +726,8 @@ docker compose up --detach --build --wait
   rewrites them, and appends the same `.env` entry to `.gitignore`, which therefore stays as it is. The other files of
   the old layer become orphans, and `prune --force` deletes the ones you did not edit. Until then nothing serves them:
   `public/.htaccess` is a hidden file that the other servers refuse, and the new `compose.yaml` does not use the Docker
-  files of the old layer. `franken-php` and `franken-php-worker` share `Caddyfile` and `docker/franken-php/Dockerfile`,
-  and the two worker layers share `config/container/runtime.php` and `public/index.php`: the new layer rewrites them.
+  files of the old layer. `franken-php` and `franken-php-worker` share `Caddyfile`, and the two worker layers share
+  `config/container/runtime.php` and `public/index.php`: the new layer rewrites them.
 - `remove` takes the two `@php docker/host-user.php` entries out of `composer.json` and the new layer writes them back,
   so each script lists the entry once. `.env` stays as it is.
 - An edited `compose.yaml` is not rewritten: `add` reports it as user-modified and `vendor/bin/scaffold status` as a
@@ -698,11 +761,11 @@ composer update httpsoft/http-message yii2-extensions/franken-php    # a worker 
 composer remove yii2-framework/starter-runtime
 ```
 
-`--rmi local` also removes the image Compose built for the project; the image `apache` or `road-runner` pulled stays in
-Docker for other projects, and `docker image rm` with its name removes it. `remove` takes the package out of
-`allowed-packages` and the layer out of `extra.scaffold.layer`; the files of the layer become orphans, and
-`prune --force` deletes the ones you did not edit. A worker layer gives `public/index.php` back to the starter. The
-application then runs with the PHP built-in server: `php -S localhost:8080 -t public public/router.php`.
+`--rmi local` also removes the image Compose built for the project; the image `apache`, the FrankenPHP layers or
+`road-runner` pulled stays in Docker for other projects, and `docker image rm` with its name removes it. `remove` takes
+the package out of `allowed-packages` and the layer out of `extra.scaffold.layer`; the files of the layer become
+orphans, and `prune --force` deletes the ones you did not edit. A worker layer gives `public/index.php` back to the
+starter. The application then runs with the PHP built-in server: `php -S localhost:8080 -t public public/router.php`.
 
 `remove` also takes back what `add` wrote into `composer.json`, as `scaffold-lock.json` records it: the two
 `@php docker/host-user.php` entries, the requirements of a worker layer, and the sections and lists `add` created for

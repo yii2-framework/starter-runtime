@@ -1,13 +1,39 @@
-# Caddyfile of the `franken-php` layer of yii2-framework/starter-runtime: FrankenPHP in classic mode, where every
-# request runs the entry script from the start, serving `public/` over plain HTTP on port 8080.
+# Caddyfile of the `franken-php` and `franken-php-worker` layers of yii2-framework/starter-runtime: FrankenPHP serves
+# `public/` over plain HTTP on port 8080, in the mode `FRANKENPHP_MODE` names.
 #
-# `frankenphp run` reads it from the project root; `compose.yaml` runs the same command in the container.
-{
-	frankenphp
+# The image `ghcr.io/yii2-extensions/frankenphp`, which `compose.yaml` runs, starts `frankenphp run` with this file from
+# the project root and always sets the variables it reads. Each is written as `{$NAME:default}` with the default of the
+# image, so `frankenphp run` serves the project from its root on the host too, where nothing sets them.
+
+# `classic`: every request runs the entry script from the start. `worker`: each worker boots `public/index.php` once and
+# then answers request after request; `0` workers is the default of FrankenPHP, two per CPU.
+(frankenphp-mode-classic) {
 }
 
-:8080 {
-	root public
+(frankenphp-mode-worker) {
+	worker {
+		file {$APP_PUBLIC_DIR:public}/index.php
+		num {$FRANKENPHP_WORKER_COUNT:0}
+	}
+}
+
+{
+	# the admin API, off unless `FRANKENPHP_ADMIN_ADDRESS` names a Unix socket or a loopback address.
+	admin {$FRANKENPHP_ADMIN_ADDRESS:off}
+
+	# plain HTTP/1.1 and HTTP/2 without TLS (h2c), the protocols of a site without a certificate.
+	servers {
+		protocols h1 h2c
+	}
+
+	frankenphp {
+		max_requests {$FRANKENPHP_MAX_REQUESTS:0}
+		import frankenphp-mode-{$FRANKENPHP_MODE:classic}
+	}
+}
+
+http://:{$FRANKENPHP_HTTP_PORT:8080} {
+	root {$APP_PUBLIC_DIR:public}
 	log
 
 	header {
@@ -16,11 +42,11 @@
 		X-Frame-Options "SAMEORIGIN"
 	}
 
-	# the health check of `compose.yaml`: Caddy answers `/.healthz` with 204 itself, without PHP or the application, and
-	# only to the container, outside the access log; any other client gets the 403 of a hidden path.
+	# the health check of the image: Caddy answers `HEALTHCHECK_PATH` with 204 itself, without PHP or the application,
+	# and only to the container, outside the access log; any other client gets the 403 of a hidden path.
 	@health {
-		path /.healthz
-		remote_ip 127.0.0.1
+		path {$HEALTHCHECK_PATH:/.healthz}
+		remote_ip 127.0.0.1 ::1
 	}
 	log_skip @health
 	respond @health 204
@@ -39,7 +65,7 @@
 	}
 	respond @php 403
 
-	# serve a file that exists; send every other request to the entry script.
+	# serve a file that exists; send every other request to the entry script, or to the worker that runs it.
 	php_server {
 		try_files {path} index.php
 	}

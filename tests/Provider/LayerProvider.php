@@ -170,10 +170,7 @@ final class LayerProvider
         $files = self::layerFiles();
 
         $apache = ['public/.htaccess'];
-        $frankenPhp = [
-            'Caddyfile',
-            'docker/franken-php/Dockerfile',
-        ];
+        $frankenPhp = ['Caddyfile'];
         $nginx = [
             'docker/nginx/default.conf',
             'docker/php-fpm/Dockerfile',
@@ -281,7 +278,6 @@ final class LayerProvider
                     'compose.yaml',
                     'config/container/runtime.php',
                     'config/modules/debug-runtime.php',
-                    'docker/franken-php/Dockerfile',
                     'docker/host-user.php',
                 ],
             ],
@@ -357,14 +353,12 @@ final class LayerProvider
                 ...$shared,
                 'Caddyfile' => 'layers/franken-php/Caddyfile',
                 'compose.yaml' => 'layers/franken-php/compose.yaml',
-                'docker/franken-php/Dockerfile' => 'layers/franken-php/docker/franken-php/Dockerfile',
             ],
             'franken-php-worker' => [
                 ...$shared,
-                'Caddyfile' => 'layers/franken-php-worker/Caddyfile',
+                'Caddyfile' => 'layers/franken-php/Caddyfile',
                 'compose.yaml' => 'layers/franken-php-worker/compose.yaml',
                 'config/container/runtime.php' => 'layers/franken-php-worker/config/container/runtime.php',
-                'docker/franken-php/Dockerfile' => 'layers/franken-php-worker/docker/franken-php/Dockerfile',
                 'public/index.php' => 'layers/franken-php-worker/public/index.php',
             ],
             'nginx' => [

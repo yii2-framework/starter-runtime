@@ -42,9 +42,10 @@ layers, and a project takes one of them:
 
 - extends the starter, so it is applied after the base application;
 - writes the server configuration and a `compose.yaml` that serves the application at `http://127.0.0.1:8080`, published
-  on the loopback address of the host only, with the project mounted in the container: `apache` and `road-runner` run
-  the published images [`ghcr.io/yii2-extensions/apache` and `ghcr.io/yii2-extensions/road-runner`][image], which
-  `APP_IMAGE` can replace, and the other layers build their image from an official one;
+  on the loopback address of the host only, with the project mounted in the container: `apache`, `franken-php`,
+  `franken-php-worker` and `road-runner` run the published images `ghcr.io/yii2-extensions/apache`,
+  `ghcr.io/yii2-extensions/frankenphp` and `ghcr.io/yii2-extensions/road-runner` of [`docker-images`][image], which
+  `APP_IMAGE` can replace, and `nginx` builds its PHP-FPM image from an official one;
 - declares a health check that turns the container healthy about a second after the server answers, so
   `docker compose up --detach --wait` returns once the application can be opened;
 - runs PHP as the owner of the project: `docker/host-user.php`, which Composer runs after every install and update,
@@ -88,9 +89,9 @@ docker compose up --detach --wait
 ```
 
 The [installation guide](https://github.com/yii2-framework/starter-runtime/blob/main/docs/installation.md) lists the
-files of each layer, the Docker versions the health checks need, the published images of `apache` and `road-runner`, the
-settings the layers give them and how to build your own, how to change the port and the user, how the debugger is
-reached, how to work with a worker during development, and how to switch to another layer or take it out again;
+files of each layer, the Docker versions the health checks need, the published images the layers run, the settings the
+layers give them and how to build your own, how to change the port and the user, how the debugger is reached, how to
+work with a worker during development, and how to switch to another layer or take it out again;
 `vendor/bin/scaffold remove` takes back what `add` wrote into `composer.json`.
 
 ## Documentation

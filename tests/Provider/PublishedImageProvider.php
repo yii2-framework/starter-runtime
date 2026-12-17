@@ -18,6 +18,8 @@ final class PublishedImageProvider
     {
         return [
             'apache' => ['layers/apache/compose.yaml'],
+            'franken-php' => ['layers/franken-php/compose.yaml'],
+            'franken-php-worker' => ['layers/franken-php-worker/compose.yaml'],
             'road-runner' => ['layers/road-runner/compose.yaml'],
         ];
     }
@@ -29,6 +31,7 @@ final class PublishedImageProvider
     {
         return [
             ...self::apacheLines(),
+            ...self::frankenPhpLines(),
             ...self::roadRunnerLines(),
         ];
     }
@@ -40,6 +43,9 @@ final class PublishedImageProvider
     {
         return [
             'apache compose.yaml' => ['layers/apache/compose.yaml'],
+            'franken-php Caddyfile' => ['layers/franken-php/Caddyfile'],
+            'franken-php compose.yaml' => ['layers/franken-php/compose.yaml'],
+            'franken-php-worker compose.yaml' => ['layers/franken-php-worker/compose.yaml'],
             'road-runner .rr.yaml' => ['layers/road-runner/.rr.yaml'],
             'road-runner compose.yaml' => ['layers/road-runner/compose.yaml'],
         ];
@@ -106,6 +112,96 @@ final class PublishedImageProvider
                 '      - "127.0.0.1:${APP_PORT:-8080}:8080"',
             ],
         ];
+    }
+
+    /**
+     * @return array<string, array{string, string}>
+     */
+    private static function frankenPhpLines(): array
+    {
+        $caddyfile = 'layers/franken-php/Caddyfile';
+        $lines = [
+            'Caddyfile admin' => [
+                $caddyfile,
+                "\t" . 'admin {$FRANKENPHP_ADMIN_ADDRESS:off}',
+            ],
+            'Caddyfile health path' => [
+                $caddyfile,
+                "\t\t" . 'path {$HEALTHCHECK_PATH:/.healthz}',
+            ],
+            'Caddyfile health remote_ip' => [
+                $caddyfile,
+                "\t\t" . 'remote_ip 127.0.0.1 ::1',
+            ],
+            'Caddyfile max_requests' => [
+                $caddyfile,
+                "\t\t" . 'max_requests {$FRANKENPHP_MAX_REQUESTS:0}',
+            ],
+            'Caddyfile mode' => [
+                $caddyfile,
+                "\t\t" . 'import frankenphp-mode-{$FRANKENPHP_MODE:classic}',
+            ],
+            'Caddyfile root' => [
+                $caddyfile,
+                "\t" . 'root {$APP_PUBLIC_DIR:public}',
+            ],
+            'Caddyfile site' => [
+                $caddyfile,
+                'http://:{$FRANKENPHP_HTTP_PORT:8080} {',
+            ],
+            'Caddyfile worker file' => [
+                $caddyfile,
+                "\t\t" . 'file {$APP_PUBLIC_DIR:public}/index.php',
+            ],
+            'Caddyfile worker num' => [
+                $caddyfile,
+                "\t\t" . 'num {$FRANKENPHP_WORKER_COUNT:0}',
+            ],
+            'franken-php-worker compose.yaml environment FRANKENPHP_ADMIN_ADDRESS' => [
+                'layers/franken-php-worker/compose.yaml',
+                '      FRANKENPHP_ADMIN_ADDRESS: "${FRANKENPHP_ADMIN_ADDRESS:-unix//tmp/frankenphp-admin.sock}"',
+            ],
+            'franken-php-worker compose.yaml environment FRANKENPHP_MODE' => [
+                'layers/franken-php-worker/compose.yaml',
+                '      FRANKENPHP_MODE: worker',
+            ],
+            'franken-php compose.yaml environment FRANKENPHP_ADMIN_ADDRESS' => [
+                'layers/franken-php/compose.yaml',
+                '      FRANKENPHP_ADMIN_ADDRESS: "${FRANKENPHP_ADMIN_ADDRESS:-off}"',
+            ],
+        ];
+
+        foreach (['franken-php', 'franken-php-worker'] as $layer) {
+            $compose = "layers/{$layer}/compose.yaml";
+
+            foreach (
+                [
+                    'FRANKENPHP_HTTP_PORT' => '8080',
+                    'FRANKENPHP_MAX_REQUESTS' => '0',
+                    'FRANKENPHP_STOP_TIMEOUT' => '7',
+                    'HEALTHCHECK_PATH' => '/.healthz',
+                    'PHP_DISPLAY_ERRORS' => '1',
+                    'SKIP_COMPOSER_INSTALL' => 'true',
+                    'XDEBUG_MODE' => $layer === 'franken-php-worker' ? 'off' : 'develop',
+                ] as $name => $default
+            ) {
+                $lines["{$layer} compose.yaml environment {$name}"] = [
+                    $compose,
+                    "      {$name}: \"\${{$name}:-{$default}}\"",
+                ];
+            }
+
+            $lines["{$layer} compose.yaml image"] = [
+                $compose,
+                '    image: "${APP_IMAGE:-ghcr.io/yii2-extensions/frankenphp:8.5-debian-dev}"',
+            ];
+            $lines["{$layer} compose.yaml ports"] = [
+                $compose,
+                '      - "127.0.0.1:${APP_PORT:-8080}:8080"',
+            ];
+        }
+
+        return $lines;
     }
 
     /**

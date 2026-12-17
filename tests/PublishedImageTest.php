@@ -20,12 +20,13 @@ use function preg_match_all;
 use function trim;
 
 /**
- * Tests for how the `apache` and `road-runner` layers run the published images `ghcr.io/yii2-extensions/apache` and
- * `ghcr.io/yii2-extensions/road-runner`: each `compose.yaml` names its image through `APP_IMAGE` with a default, builds
- * none, mounts only the project, keeps the start and the health check of the image with the timings of the layers, and
- * sets the variables of the image the layer decides, each written as `${NAME:-default}` where a project may change it;
- * `.rr.yaml` reads the variables it shares with the image with the defaults of the image; `public/.htaccess` of `apache`
- * keeps only the rules the image leaves open.
+ * Tests for how the `apache`, `franken-php`, `franken-php-worker` and `road-runner` layers run the published images
+ * `ghcr.io/yii2-extensions/apache`, `ghcr.io/yii2-extensions/frankenphp` and `ghcr.io/yii2-extensions/road-runner`: each
+ * `compose.yaml` names its image through `APP_IMAGE` with a default, builds none, mounts only the project, keeps the
+ * start and the health check of the image with the timings of the layers, and sets the variables of the image the layer
+ * decides, each written as `${NAME:-default}` where a project may change it; `.rr.yaml` and `Caddyfile` read the
+ * variables they share with the image with the defaults of the image; `public/.htaccess` of `apache` keeps only the
+ * rules the image leaves open.
  *
  * {@see PublishedImageProvider} for test case data providers.
  */
@@ -71,8 +72,12 @@ final class PublishedImageTest extends TestCase
         // the comments describe the forms, so only the values count.
         $content = implode("\n", self::values($file));
 
-        $variables = preg_match_all('/\$\{/', $content);
-        $withDefault = preg_match_all('/\$\{[A-Z][A-Z0-9_]*:-[^${}]+\}/', $content);
+        // Compose and RoadRunner write `${NAME:-default}`, Caddy `{$NAME:default}`.
+        $variables = preg_match_all('/\$\{|\{\$/', $content);
+        $withDefault = preg_match_all(
+            '/\$\{[A-Z][A-Z0-9_]*:-[^${}]+\}|\{\$[A-Z][A-Z0-9_]*:[^${}]+\}/',
+            $content,
+        );
 
         self::assertGreaterThan(
             0,
@@ -82,7 +87,7 @@ final class PublishedImageTest extends TestCase
         self::assertSame(
             $variables,
             $withDefault,
-            "Each variable must be written as '\${NAME:-default}'.",
+            "Each variable must be written as '\${NAME:-default}', or '{\$NAME:default}' in a Caddyfile.",
         );
     }
 
