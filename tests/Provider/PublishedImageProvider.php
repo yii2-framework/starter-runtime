@@ -25,6 +25,17 @@ final class PublishedImageProvider
     }
 
     /**
+     * @return array<string, array{string}>
+     */
+    public static function phpComposeFiles(): array
+    {
+        return [
+            ...self::composeFiles(),
+            'nginx' => ['layers/nginx/compose.yaml'],
+        ];
+    }
+
+    /**
      * @return array<string, array{string, string}>
      */
     public static function settingLines(): array
@@ -34,6 +45,7 @@ final class PublishedImageProvider
             ...self::frankenPhpLines(),
             ...self::nginxLines(),
             ...self::roadRunnerLines(),
+            ...self::xdebugLines(),
         ];
     }
 
@@ -92,10 +104,6 @@ final class PublishedImageProvider
             'apache compose.yaml environment SKIP_COMPOSER_INSTALL' => [
                 $file,
                 '      SKIP_COMPOSER_INSTALL: "${SKIP_COMPOSER_INSTALL:-true}"',
-            ],
-            'apache compose.yaml environment XDEBUG_MODE' => [
-                $file,
-                '      XDEBUG_MODE: "${XDEBUG_MODE:-develop}"',
             ],
             'apache compose.yaml image' => [
                 $file,
@@ -176,7 +184,6 @@ final class PublishedImageProvider
                     'HEALTHCHECK_PATH' => '/.healthz',
                     'PHP_DISPLAY_ERRORS' => '1',
                     'SKIP_COMPOSER_INSTALL' => 'true',
-                    'XDEBUG_MODE' => $layer === 'franken-php-worker' ? 'off' : 'develop',
                 ] as $name => $default
             ) {
                 $lines["{$layer} compose.yaml environment {$name}"] = [
@@ -217,10 +224,6 @@ final class PublishedImageProvider
             'nginx compose.yaml environment SKIP_COMPOSER_INSTALL' => [
                 $file,
                 '      SKIP_COMPOSER_INSTALL: "${SKIP_COMPOSER_INSTALL:-true}"',
-            ],
-            'nginx compose.yaml environment XDEBUG_MODE' => [
-                $file,
-                '      XDEBUG_MODE: "${XDEBUG_MODE:-develop}"',
             ],
             'nginx compose.yaml web depends on a healthy app' => [
                 $file,
@@ -302,14 +305,42 @@ final class PublishedImageProvider
                 $compose,
                 '      SKIP_COMPOSER_INSTALL: "${SKIP_COMPOSER_INSTALL:-true}"',
             ],
-            'road-runner compose.yaml environment XDEBUG_MODE' => [
-                $compose,
-                '      XDEBUG_MODE: "${XDEBUG_MODE:-off}"',
-            ],
             'road-runner compose.yaml image' => [
                 $compose,
                 '    image: "${APP_IMAGE:-ghcr.io/yii2-extensions/road-runner:8.5-debian-dev}"',
             ],
         ];
+    }
+
+    /**
+     * @return array<string, array{string, string}>
+     */
+    private static function xdebugLines(): array
+    {
+        $lines = [];
+
+        foreach (['apache', 'franken-php', 'franken-php-worker', 'nginx', 'road-runner'] as $layer) {
+            $compose = "layers/{$layer}/compose.yaml";
+            $mode = in_array($layer, ['franken-php-worker', 'road-runner'], true) ? 'off' : 'develop,debug';
+
+            $lines["{$layer} XDEBUG_MODE"] = [
+                $compose,
+                "      XDEBUG_MODE: \"\${XDEBUG_MODE:-{$mode}}\"",
+            ];
+            $lines["{$layer} XDEBUG_CONFIG"] = [
+                $compose,
+                '      XDEBUG_CONFIG: "${XDEBUG_CONFIG:-client_host=host.docker.internal client_port=9003}"',
+            ];
+            $lines["{$layer} PHP_IDE_CONFIG"] = [
+                $compose,
+                '      PHP_IDE_CONFIG: "serverName=${PHP_IDE_SERVER:-app}"',
+            ];
+            $lines["{$layer} extra_hosts"] = [
+                $compose,
+                '      - host.docker.internal:host-gateway',
+            ];
+        }
+
+        return $lines;
     }
 }

@@ -39,9 +39,15 @@ services:
       # Composer runs on the host, where `docker/host-user.php` writes `.env`; `true` keeps the image from installing
       # `vendor/` when it is missing, which would run the scripts of the project in the container.
       SKIP_COMPOSER_INSTALL: "${SKIP_COMPOSER_INSTALL:-true}"
-      # the image loads Xdebug in its `dev` variant, off here: a worker is debugged at its boot only, and an active mode
-      # slows every page. `develop`, `debug` or another mode turns it on, for the boot of each worker.
+      # Xdebug of the `dev` variant, off: a worker is debugged at its boot only, and an active mode slows every page.
+      # `develop,debug` turns step debugging on, for a worker that boots with `XDEBUG_TRIGGER` in its environment.
       XDEBUG_MODE: "${XDEBUG_MODE:-off}"
+      XDEBUG_CONFIG: "${XDEBUG_CONFIG:-client_host=host.docker.internal client_port=9003}"
+      # the server name PhpStorm maps `/app` with; other IDEs map the path in their own configuration.
+      PHP_IDE_CONFIG: "serverName=${PHP_IDE_SERVER:-app}"
+    # the address of the host for `client_host`, which Docker Engine on Linux does not define by itself.
+    extra_hosts:
+      - host.docker.internal:host-gateway
     # the health check of the image asks `HEALTHCHECK_PATH` on `FRANKENPHP_HTTP_PORT` from the container, which
     # `Caddyfile` answers with 204 without PHP. Without `test`, Compose keeps that check and takes these timings: the
     # first probe runs a second after the start, failures count after 30 seconds.

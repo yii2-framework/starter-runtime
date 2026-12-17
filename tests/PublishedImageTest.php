@@ -77,6 +77,17 @@ final class PublishedImageTest extends TestCase
         );
     }
 
+    #[DataProviderExternal(PublishedImageProvider::class, 'phpComposeFiles')]
+    public function testComposeFileStartsNoDebugSessionByItself(string $file): void
+    {
+        // Xdebug connects at every request while either variable is set, even empty.
+        self::assertSame(
+            [],
+            self::matching('/^\s*(XDEBUG_SESSION|XDEBUG_TRIGGER)\b/', self::values($file)),
+            'Debug session must be started by a trigger of the request.',
+        );
+    }
+
     #[DataProviderExternal(PublishedImageProvider::class, 'variableFiles')]
     public function testEveryVariableOfTheFileHasADefault(string $file): void
     {
