@@ -1,0 +1,1 @@
+# PHP extensions to add to the image, one per line; `docker compose up` builds them in on the next start.

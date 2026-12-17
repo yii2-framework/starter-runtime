@@ -7,6 +7,7 @@ namespace yii2\framework\starter\runtime\tests\Provider;
 use yii2\framework\starter\runtime\tests\{LayerTest, ManifestTest};
 use yii2\framework\starter\runtime\tests\Support\FileTree;
 
+use function array_keys;
 use function dirname;
 use function str_ends_with;
 
@@ -20,6 +21,7 @@ final class LayerProvider
      */
     public const array MODES = [
         '.gitignore' => 'append',
+        'docker/php/extensions' => 'append',
     ];
 
     /**
@@ -35,6 +37,37 @@ final class LayerProvider
             'road-runner' => [
                 'road-runner',
                 'layers/road-runner/public/index.php',
+            ],
+        ];
+    }
+
+    /**
+     * Returns each extension layer with its summary and the one line it adds to `docker/php/extensions`.
+     *
+     * @return array<string, array{string, string, string}>
+     */
+    public static function extensionLayers(): array
+    {
+        return [
+            'memcached' => [
+                'memcached',
+                'The memcached extension, a client of Memcached, built into the image.',
+                'layers/memcached/docker/php/extensions',
+            ],
+            'mongodb' => [
+                'mongodb',
+                'The mongodb extension, the driver of MongoDB, built into the image.',
+                'layers/mongodb/docker/php/extensions',
+            ],
+            'soap' => [
+                'soap',
+                'The soap extension, for SOAP clients and servers, built into the image.',
+                'layers/soap/docker/php/extensions',
+            ],
+            'yaml' => [
+                'yaml',
+                'The yaml extension, to parse and write YAML, built into the image.',
+                'layers/yaml/docker/php/extensions',
             ],
         ];
     }
@@ -98,6 +131,32 @@ final class LayerProvider
                 . "\n# environment of Docker Compose on this machine, written by docker/host-user.php\n.env\n",
             ],
         ];
+    }
+
+    /**
+     * Returns each layer with its `group`, `requires-groups` and `recommended` as the manifest declares them.
+     *
+     * @return array<string, array{string, array<string, mixed>}>
+     */
+    public static function membership(): array
+    {
+        $membership = [];
+
+        foreach (array_keys(self::metadata()) as $layer) {
+            $membership[$layer] = [
+                $layer,
+                $layer === 'nginx' ? ['group' => 'runtime', 'recommended' => true] : ['group' => 'runtime'],
+            ];
+        }
+
+        foreach (array_keys(self::extensionLayers()) as $layer) {
+            $membership[$layer] = [
+                $layer,
+                ['group' => 'extensions', 'requires-groups' => ['runtime']],
+            ];
+        }
+
+        return $membership;
     }
 
     /**
@@ -276,6 +335,8 @@ final class LayerProvider
                     'config/container/runtime.php',
                     'config/modules/debug-runtime.php',
                     'docker/host-user.php',
+                    'docker/php/Dockerfile',
+                    'docker/php/extensions',
                 ],
             ],
             'road-runner' => [
@@ -288,6 +349,8 @@ final class LayerProvider
                     'config/container/runtime.php',
                     'config/modules/debug-runtime.php',
                     'docker/host-user.php',
+                    'docker/php/Dockerfile',
+                    'docker/php/extensions',
                 ],
             ],
         ];
@@ -338,6 +401,8 @@ final class LayerProvider
             '.gitignore' => 'layers/shared/stubs/gitignore',
             'config/modules/debug-runtime.php' => 'layers/shared/project/config/modules/debug-runtime.php',
             'docker/host-user.php' => 'layers/shared/project/docker/host-user.php',
+            'docker/php/Dockerfile' => 'layers/shared/project/docker/php/Dockerfile',
+            'docker/php/extensions' => 'layers/shared/project/docker/php/extensions',
         ];
 
         return [

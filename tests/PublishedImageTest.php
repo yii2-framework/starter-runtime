@@ -22,8 +22,8 @@ use function trim;
 /**
  * Tests for how the `apache`, `franken-php`, `franken-php-worker` and `road-runner` layers run the published images
  * `ghcr.io/yii2-extensions/apache`, `ghcr.io/yii2-extensions/frankenphp` and `ghcr.io/yii2-extensions/road-runner`: each
- * `compose.yaml` names its image through `APP_IMAGE` with a default, builds none, mounts only the project, keeps the
- * start and the health check of the image with the timings of the layers, and sets the variables of the image the layer
+ * `compose.yaml` builds `docker/php/Dockerfile` on the image `APP_IMAGE` names with a default, mounts only the project,
+ * keeps the start and the health check of the image with the timings of the layers, and sets the variables of the image the layer
  * decides, each written as `${NAME:-default}` where a project may change it; `.rr.yaml` and `Caddyfile` read the
  * variables they share with the image with the defaults of the image; `public/.htaccess` of `apache` keeps only the
  * rules the image leaves open.
@@ -32,6 +32,45 @@ use function trim;
  */
 final class PublishedImageTest extends TestCase
 {
+    #[DataProviderExternal(PublishedImageProvider::class, 'phpComposeFiles')]
+    public function testComposeFileBuildsTheImageWithTheListedExtensionsOnEveryStart(string $file): void
+    {
+        $values = self::values($file);
+
+        // `APP_IMAGE` is pinned as a setting line; the context holds `Dockerfile` and `extensions`.
+        self::assertSame(
+            [
+                '      context: docker/php',
+                '      args:',
+            ],
+            self::block($values, '    build:'),
+            'Build must use the Dockerfile of the layers with the image as argument.',
+        );
+        // without it, `up` keeps an image already built and misses a changed list.
+        self::assertContains(
+            '    pull_policy: build',
+            $values,
+            'Every start must build again.',
+        );
+    }
+
+    #[DataProviderExternal(PublishedImageProvider::class, 'composeFiles')]
+    public function testComposeFileKeepsTheStartOfTheImage(string $file): void
+    {
+        $values = self::values($file);
+
+        self::assertSame(
+            [],
+            self::matching('/^\s*(image|command|entrypoint|dockerfile):/', $values),
+            'Image comes from the build; command and entrypoint must be left to the image.',
+        );
+        self::assertSame(
+            [],
+            self::matching('/curl/', $values),
+            'No value may depend on curl.',
+        );
+    }
+
     #[DataProviderExternal(PublishedImageProvider::class, 'composeFiles')]
     public function testComposeFileLeavesTheHomeToTheImage(string $file): void
     {
@@ -57,23 +96,6 @@ final class PublishedImageTest extends TestCase
             '    working_dir: /app',
             self::values($file),
             'Working directory must be the project.',
-        );
-    }
-
-    #[DataProviderExternal(PublishedImageProvider::class, 'composeFiles')]
-    public function testComposeFileRunsTheImageInsteadOfBuildingOne(string $file): void
-    {
-        $values = self::values($file);
-
-        self::assertSame(
-            [],
-            self::matching('/^\s*(build|command|entrypoint|dockerfile):/', $values),
-            'Build, command and entrypoint must be left to the image.',
-        );
-        self::assertSame(
-            [],
-            self::matching('/curl/', $values),
-            'No value may depend on curl.',
         );
     }
 

@@ -231,6 +231,25 @@ final class LayerTest extends TestCase
         );
     }
 
+    public function testAddRefusesAnExtensionWithoutARuntime(): void
+    {
+        $project = ScaffoldProject::create('extension-alone');
+
+        $result = $project->run('add', ScaffoldProject::PACKAGE, '--layer=yaml', '--yes');
+
+        self::assertSame(
+            1,
+            $result->exitCode,
+            "Exit code must be '1'.",
+        );
+        self::assertStringContainsString(
+            'The layer "yaml" requires a layer of the group "runtime"; select one of: apache, franken-php, '
+            . 'franken-php-worker, nginx, road-runner.',
+            $result->errorOutput,
+            'Error must list the runtime layers.',
+        );
+    }
+
     public function testAddRejectsAnUnknownLayer(): void
     {
         $project = ScaffoldProject::create('unknown-layer');
@@ -245,7 +264,7 @@ final class LayerTest extends TestCase
         );
         self::assertStringContainsString(
             'The provider has no layer "tomcat". Available layers: apache, franken-php, franken-php-worker, nginx, '
-            . 'road-runner.',
+            . 'road-runner, memcached, mongodb, soap, yaml.',
             $result->errorOutput,
             'Error must list the layers.',
         );
@@ -331,6 +350,57 @@ final class LayerTest extends TestCase
             self::SCRIPTS,
             Json::find($project->composerJson(), 'scripts'),
             'Scripts must run the host user script after install and update.',
+        );
+    }
+
+    public function testExtensionLayersStackTheirLinesInOneListThatFollowsTheSelection(): void
+    {
+        $project = ScaffoldProject::create('extensions');
+
+        // the stub every runtime layer ships holds a comment and no entry.
+        $stub = (string) file_get_contents(dirname(__DIR__) . '/layers/shared/project/docker/php/extensions');
+
+        self::assertSame(
+            0,
+            $project->run('add', ScaffoldProject::PACKAGE, '--layer=nginx', '--layer=yaml', '--layer=soap', '--yes')
+                ->exitCode,
+            'Add must succeed.',
+        );
+        // the lines follow the order of the manifest, each after a blank line.
+        self::assertSame(
+            "{$stub}\nsoap\n\nyaml\n",
+            $project->read('docker/php/extensions'),
+            'Both lines must follow the stub.',
+        );
+        self::assertSame(
+            ['nginx', 'soap', 'yaml'],
+            Json::find($project->composerJson(), 'extra', 'scaffold', 'layer', ScaffoldProject::PACKAGE),
+            'Selection must be recorded.',
+        );
+        self::assertSame(
+            0,
+            $project->run('remove', ScaffoldProject::PACKAGE, '--layer=yaml', '--yes')->exitCode,
+            'Remove must succeed.',
+        );
+        self::assertSame(
+            "{$stub}\nsoap\n",
+            $project->read('docker/php/extensions'),
+            "Line of 'yaml' must be taken out.",
+        );
+        self::assertSame(
+            0,
+            $project->run('add', ScaffoldProject::PACKAGE, '--layer=memcached', '--yes')->exitCode,
+            'Add must succeed.',
+        );
+        self::assertSame(
+            "{$stub}\nmemcached\n\nsoap\n",
+            $project->read('docker/php/extensions'),
+            "Line of 'soap' must stay.",
+        );
+        self::assertSame(
+            0,
+            $project->run('status', '--exit-code')->exitCode,
+            'Project must have no drift.',
         );
     }
 
@@ -758,7 +828,7 @@ final class LayerTest extends TestCase
         );
         self::assertStringContainsString(
             'The provider ships its files through layers; select one of: apache, franken-php, franken-php-worker, '
-            . 'nginx, road-runner.',
+            . 'nginx, road-runner, memcached, mongodb, soap, yaml.',
             $result->errorOutput,
             'Error must list the layers.',
         );

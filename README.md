@@ -28,7 +28,7 @@
 
 This package is a [`php-forge/scaffold`][scaffold] provider for the runtime of an application built from
 [`yii2-framework/starter`][starter]: the server that answers the HTTP requests. It ships its files only through named
-layers, and a project takes one of them:
+layers, and a project takes one layer of the group `runtime`:
 
 | Layer                | What it ships                                        | Needs    |
 | -------------------- | ---------------------------------------------------- | -------- |
@@ -38,14 +38,19 @@ layers, and a project takes one of them:
 | `franken-php-worker` | FrankenPHP in worker mode, run with Docker Compose.  | `docker` |
 | `road-runner`        | RoadRunner, run with Docker Compose.                 | `docker` |
 
-`scaffold.json` declares everything a layer brings, so nothing about it is written anywhere else. Every layer:
+and any number of the group `extensions`, the PHP extensions the images do not load, built into the image of the
+project: `memcached`, `mongodb`, `soap` and `yaml`.
+
+`scaffold.json` declares everything a layer brings, so nothing about it is written anywhere else. Every runtime layer:
 
 - extends the starter, so it is applied after the base application;
 - writes the server configuration and a `compose.yaml` that serves the application at `http://127.0.0.1:8080`, published
-  on the loopback address of the host only, with the project mounted in the container, in a published image of
-  [`docker-images`][image] that `APP_IMAGE` can replace: `ghcr.io/yii2-extensions/apache`,
+  on the loopback address of the host only, with the project mounted in the container, in an image built on a published
+  image of [`docker-images`][image] that `APP_IMAGE` can replace: `ghcr.io/yii2-extensions/apache`,
   `ghcr.io/yii2-extensions/frankenphp` for both FrankenPHP layers, `ghcr.io/yii2-extensions/road-runner`, and
   `ghcr.io/yii2-extensions/fpm` behind the official nginx image under `nginx`;
+- builds into that image, with `docker/php/Dockerfile`, the PHP extensions `docker/php/extensions` lists, on the first
+  `docker compose up --detach --wait` after the list changes;
 - declares a health check that turns the container healthy about a second after the server answers, so
   `docker compose up --detach --wait` returns once the application can be opened;
 - runs PHP as the owner of the project: `docker/host-user.php`, which Composer runs after every install and update,
@@ -68,8 +73,8 @@ runtime package and `httpsoft/http-message` to the `require` section of the proj
 
 ## Quick start
 
-Start from an application created with `yii2-framework/starter`, which requires `php-forge/scaffold` `^0.7`, then add a
-layer and start it:
+Start from an application created with `yii2-framework/starter`, which requires `php-forge/scaffold` `^0.7.1`, then add
+a layer and start it:
 
 ```bash
 composer require yii2-framework/starter-runtime:^0.1@dev
@@ -79,8 +84,9 @@ composer update --lock                                                        # 
 docker compose up --detach --wait
 ```
 
-The application answers at `http://127.0.0.1:8080`. Replace `nginx` with `apache` or `franken-php` for another server. A
-worker layer also needs its Composer packages before the start, and the same `composer update` writes `.env`:
+The application answers at `http://127.0.0.1:8080`. Replace `nginx` with `apache` or `franken-php` for another server,
+and add `--layer=yaml` and the other extensions you need to the same `add`. A worker layer also needs its Composer
+packages before the start, and the same `composer update` writes `.env`:
 
 ```bash
 vendor/bin/scaffold add yii2-framework/starter-runtime --layer=franken-php-worker --yes    # or road-runner
