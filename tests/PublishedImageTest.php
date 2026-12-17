@@ -82,6 +82,26 @@ final class PublishedImageTest extends TestCase
         );
     }
 
+    #[DataProviderExternal(PublishedImageProvider::class, 'phpComposeFiles')]
+    public function testComposeFileLoadsTheFileOfTheDebugLayerWhenItExists(string $file): void
+    {
+        $values = self::values($file);
+
+        self::assertSame(
+            [
+                '      - path: docker/xdebug.env',
+            ],
+            self::block($values, '    env_file:'),
+            'Only the file of the debug layer may be loaded.',
+        );
+        // without it, a project that does not take the layer would fail to start.
+        self::assertContains(
+            '        required: false',
+            $values,
+            'File must be optional.',
+        );
+    }
+
     #[DataProviderExternal(PublishedImageProvider::class, 'composeFiles')]
     public function testComposeFileMountsOnlyTheProject(string $file): void
     {

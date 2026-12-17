@@ -22,6 +22,7 @@ final class LayerProvider
     public const array MODES = [
         '.gitignore' => 'append',
         'docker/php/extensions' => 'append',
+        'docker/xdebug.env' => 'append',
     ];
 
     /**
@@ -155,6 +156,11 @@ final class LayerProvider
                 ['group' => 'extensions', 'requires-groups' => ['runtime']],
             ];
         }
+
+        $membership['xdebug-request'] = [
+            'xdebug-request',
+            ['group' => 'debug', 'requires-groups' => ['runtime']],
+        ];
 
         return $membership;
     }
@@ -318,6 +324,22 @@ final class LayerProvider
     }
 
     /**
+     * Returns each layer of the groups `debug` and `ide` with its summary and its files, keyed by destination.
+     *
+     * @return array<string, array{string, string, array<string, string>}>
+     */
+    public static function toolLayers(): array
+    {
+        return [
+            'xdebug-request' => [
+                'xdebug-request',
+                'Xdebug connects to the IDE at every request, without a trigger.',
+                ['docker/xdebug.env' => 'layers/xdebug-request/docker/xdebug.env'],
+            ],
+        ];
+    }
+
+    /**
      * @return array<string, array{string, array<string, string>, list<string>}>
      */
     public static function workerLayers(): array
@@ -337,6 +359,7 @@ final class LayerProvider
                     'docker/host-user.php',
                     'docker/php/Dockerfile',
                     'docker/php/extensions',
+                    'docker/xdebug.env',
                 ],
             ],
             'road-runner' => [
@@ -351,6 +374,7 @@ final class LayerProvider
                     'docker/host-user.php',
                     'docker/php/Dockerfile',
                     'docker/php/extensions',
+                    'docker/xdebug.env',
                 ],
             ],
         ];
@@ -403,6 +427,7 @@ final class LayerProvider
             'docker/host-user.php' => 'layers/shared/project/docker/host-user.php',
             'docker/php/Dockerfile' => 'layers/shared/project/docker/php/Dockerfile',
             'docker/php/extensions' => 'layers/shared/project/docker/php/extensions',
+            'docker/xdebug.env' => 'layers/shared/project/docker/xdebug.env',
         ];
 
         return [

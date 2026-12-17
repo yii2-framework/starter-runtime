@@ -23,6 +23,10 @@ services:
         APP_IMAGE: "${APP_IMAGE:-ghcr.io/yii2-extensions/frankenphp:8.5-debian-dev}"
     # every `up` builds again: from the cache, unless the list changed.
     pull_policy: build
+    # the variables of the `xdebug-request` layer, when the project takes it; `environment` wins over the file.
+    env_file:
+      - path: docker/xdebug.env
+        required: false
     environment:
       # `config/modules/debug-runtime.php` lets the debugger answer the default gateway it reads from this route table,
       # the address the requests to the published port come from.

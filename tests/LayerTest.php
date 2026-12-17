@@ -264,7 +264,7 @@ final class LayerTest extends TestCase
         );
         self::assertStringContainsString(
             'The provider has no layer "tomcat". Available layers: apache, franken-php, franken-php-worker, nginx, '
-            . 'road-runner, memcached, mongodb, soap, yaml.',
+            . 'road-runner, memcached, mongodb, soap, yaml, xdebug-request.',
             $result->errorOutput,
             'Error must list the layers.',
         );
@@ -658,6 +658,42 @@ final class LayerTest extends TestCase
         );
     }
 
+    public function testRemovingTheDebugLayerTakesItsLineOutAndKeepsTheFile(): void
+    {
+        $project = ScaffoldProject::create('xdebug-request');
+
+        // the stub every runtime layer ships holds a comment and no entry.
+        $stub = (string) file_get_contents(dirname(__DIR__) . '/layers/shared/project/docker/xdebug.env');
+
+        self::assertSame(
+            0,
+            $project->run('add', ScaffoldProject::PACKAGE, '--layer=apache', '--layer=xdebug-request', '--yes')
+                ->exitCode,
+            'Add must succeed.',
+        );
+        self::assertSame(
+            "{$stub}\nPHP_XDEBUG_START_WITH_REQUEST=yes\n",
+            $project->read('docker/xdebug.env'),
+            'Line of the layer must follow the stub.',
+        );
+        self::assertSame(
+            0,
+            $project->run('remove', ScaffoldProject::PACKAGE, '--layer=xdebug-request', '--yes')->exitCode,
+            'Remove must succeed.',
+        );
+        // `compose.yaml` reads the file while it exists, so the line goes with `remove`, without `prune`.
+        self::assertSame(
+            $stub,
+            $project->read('docker/xdebug.env'),
+            'Only the stub must stay.',
+        );
+        self::assertSame(
+            0,
+            $project->run('status', '--exit-code')->exitCode,
+            'Project must have no drift and no orphan.',
+        );
+    }
+
     /**
      * @param list<string> $takenBack
      * @param array<string, string> $requirements
@@ -828,7 +864,7 @@ final class LayerTest extends TestCase
         );
         self::assertStringContainsString(
             'The provider ships its files through layers; select one of: apache, franken-php, franken-php-worker, '
-            . 'nginx, road-runner, memcached, mongodb, soap, yaml.',
+            . 'nginx, road-runner, memcached, mongodb, soap, yaml, xdebug-request.',
             $result->errorOutput,
             'Error must list the layers.',
         );
