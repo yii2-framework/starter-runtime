@@ -9,12 +9,15 @@ use PHPUnit\Framework\TestCase;
 use yii2\framework\starter\runtime\tests\Provider\LayerProvider;
 use yii2\framework\starter\runtime\tests\Support\{FileTree, Json};
 
+use function array_flip;
+use function array_intersect_key;
 use function array_keys;
 use function array_unique;
 use function array_values;
 use function dirname;
 use function escapeshellarg;
 use function exec;
+use function file_get_contents;
 use function implode;
 use function is_array;
 use function sort;
@@ -90,6 +93,10 @@ final class ManifestTest extends TestCase
             ];
         }
 
+        foreach (LayerProvider::extensionLayers() as [, , $source]) {
+            $sources[] = $source;
+        }
+
         $shipped = [];
 
         foreach (FileTree::files(dirname(__DIR__) . '/layers') as $file) {
@@ -105,6 +112,49 @@ final class ManifestTest extends TestCase
             $sources,
             $shipped,
             "Files under 'layers/' must be the sources of the layers.",
+        );
+    }
+
+    #[DataProviderExternal(LayerProvider::class, 'extensionLayers')]
+    public function testExtensionLayerAddsOneLineToTheListOfTheImage(string $layer, string $summary, string $source): void
+    {
+        $manifest = Json::decodeFile(dirname(__DIR__) . '/scaffold.json');
+
+        self::assertSame(
+            $summary,
+            Json::find($manifest, 'layers', $layer, 'summary'),
+            'Summary must match.',
+        );
+        self::assertSame(
+            [
+                ['from' => $source, 'to' => 'docker/php/extensions'],
+            ],
+            Json::find($manifest, 'layers', $layer, 'copy'),
+            'Layer must ship only its line of the list.',
+        );
+        self::assertSame(
+            "{$layer}\n",
+            file_get_contents(dirname(__DIR__) . "/{$source}"),
+            'Line must be the name of the extension, without a version.',
+        );
+    }
+
+    /**
+     * @param array<string, mixed> $membership
+     */
+    #[DataProviderExternal(LayerProvider::class, 'membership')]
+    public function testLayerBelongsToItsGroup(string $layer, array $membership): void
+    {
+        $declared = Json::find(Json::decodeFile(dirname(__DIR__) . '/scaffold.json'), 'layers', $layer);
+
+        self::assertIsArray(
+            $declared,
+            "Layer '{$layer}' must be declared.",
+        );
+        self::assertSame(
+            $membership,
+            array_intersect_key($declared, array_flip(['group', 'requires-groups', 'recommended'])),
+            'Group, required groups and recommendation must match.',
         );
     }
 
@@ -133,18 +183,24 @@ final class ManifestTest extends TestCase
         );
     }
 
-    public function testManifestAppendsTheGitignoreStubInEveryLayer(): void
+    public function testManifestAppendsTheGitignoreStubInEveryRuntimeLayer(): void
     {
         $manifest = Json::decodeFile(dirname(__DIR__) . '/scaffold.json');
-        $layers = Json::find($manifest, 'layers');
 
         self::assertSame(
-            ['.gitignore' => 'append'],
+            LayerProvider::MODES,
             Json::find($manifest, 'modes'),
-            "'.gitignore' must be appended to in every layer.",
+            "'.gitignore' and the list of extensions must be appended to in every layer.",
+        );
+        // the default strategy of a file without extension is `text`, which does not skip comments.
+        self::assertSame(
+            ['docker/php/extensions' => 'list'],
+            Json::find($manifest, 'merge'),
+            'List of extensions must be merged as a list.',
         );
 
-        foreach (is_array($layers) ? $layers : [] as $name => $layer) {
+        foreach (array_keys(LayerProvider::metadata()) as $name) {
+            $layer = Json::find($manifest, 'layers', $name);
             $copy = is_array($layer) ? Json::find($layer, 'copy') : null;
 
             self::assertContains(
@@ -158,6 +214,24 @@ final class ManifestTest extends TestCase
                 "Layer '{$name}' must not name a mode for '.gitignore'.",
             );
         }
+    }
+
+    public function testManifestDeclaresTheGroupsTheInstallerOffers(): void
+    {
+        // `multiple` lets a project take any number of the layers of `extensions`, and one of `runtime`.
+        self::assertSame(
+            [
+                'runtime' => [
+                    'summary' => 'The server that runs the application with Docker Compose.',
+                ],
+                'extensions' => [
+                    'multiple' => true,
+                    'summary' => 'PHP extensions to build into the image of the runtime.',
+                ],
+            ],
+            Json::find(Json::decodeFile(dirname(__DIR__) . '/scaffold.json'), 'groups'),
+            'Groups must be the documented ones.',
+        );
     }
 
     public function testManifestRunsTheHostUserScriptAfterEveryInstallAndUpdate(): void
@@ -192,12 +266,22 @@ final class ManifestTest extends TestCase
 
         // a `copy` of the manifest itself would let a project take the package without selecting a layer.
         self::assertSame(
-            ['composer', 'modes', 'layers'],
+            ['composer', 'modes', 'merge', 'groups', 'layers'],
             array_keys($manifest),
-            "Manifest must hold only 'composer', 'modes' and 'layers'.",
+            "Manifest must hold only 'composer', 'modes', 'merge', 'groups' and 'layers'.",
         );
         self::assertSame(
-            ['apache', 'franken-php', 'franken-php-worker', 'nginx', 'road-runner'],
+            [
+                'apache',
+                'franken-php',
+                'franken-php-worker',
+                'nginx',
+                'road-runner',
+                'memcached',
+                'mongodb',
+                'soap',
+                'yaml',
+            ],
             is_array($layers) ? array_keys($layers) : null,
             'Layers must be the documented ones.',
         );

@@ -42,6 +42,7 @@ final class PublishedImageProvider
     {
         return [
             ...self::apacheLines(),
+            ...self::dockerfileLines(),
             ...self::frankenPhpLines(),
             ...self::nginxLines(),
             ...self::roadRunnerLines(),
@@ -105,13 +106,40 @@ final class PublishedImageProvider
                 $file,
                 '      SKIP_COMPOSER_INSTALL: "${SKIP_COMPOSER_INSTALL:-true}"',
             ],
-            'apache compose.yaml image' => [
+            'apache compose.yaml build argument APP_IMAGE' => [
                 $file,
-                '    image: "${APP_IMAGE:-ghcr.io/yii2-extensions/apache:8.5-debian-dev}"',
+                '        APP_IMAGE: "${APP_IMAGE:-ghcr.io/yii2-extensions/apache:8.5-debian-dev}"',
             ],
             'apache compose.yaml ports' => [
                 $file,
                 '      - "127.0.0.1:${APP_PORT:-8080}:8080"',
+            ],
+        ];
+    }
+
+    /**
+     * @return array<string, array{string, string}>
+     */
+    private static function dockerfileLines(): array
+    {
+        $file = 'layers/shared/project/docker/php/Dockerfile';
+
+        return [
+            'Dockerfile argument APP_IMAGE' => [
+                $file,
+                'ARG APP_IMAGE',
+            ],
+            'Dockerfile base image' => [
+                $file,
+                'FROM ${APP_IMAGE}',
+            ],
+            'Dockerfile install as root' => [
+                $file,
+                'USER root',
+            ],
+            'Dockerfile runs as the user of the image' => [
+                $file,
+                'USER www-data',
             ],
         ];
     }
@@ -192,9 +220,9 @@ final class PublishedImageProvider
                 ];
             }
 
-            $lines["{$layer} compose.yaml image"] = [
+            $lines["{$layer} compose.yaml build argument APP_IMAGE"] = [
                 $compose,
-                '    image: "${APP_IMAGE:-ghcr.io/yii2-extensions/frankenphp:8.5-debian-dev}"',
+                '        APP_IMAGE: "${APP_IMAGE:-ghcr.io/yii2-extensions/frankenphp:8.5-debian-dev}"',
             ];
             $lines["{$layer} compose.yaml ports"] = [
                 $compose,
@@ -213,9 +241,9 @@ final class PublishedImageProvider
         $file = 'layers/nginx/compose.yaml';
 
         return [
-            'nginx compose.yaml app image' => [
+            'nginx compose.yaml app build argument APP_IMAGE' => [
                 $file,
-                '    image: "${APP_IMAGE:-ghcr.io/yii2-extensions/fpm:8.5-debian-dev}"',
+                '        APP_IMAGE: "${APP_IMAGE:-ghcr.io/yii2-extensions/fpm:8.5-debian-dev}"',
             ],
             'nginx compose.yaml environment PHP_DISPLAY_ERRORS' => [
                 $file,
@@ -305,9 +333,9 @@ final class PublishedImageProvider
                 $compose,
                 '      SKIP_COMPOSER_INSTALL: "${SKIP_COMPOSER_INSTALL:-true}"',
             ],
-            'road-runner compose.yaml image' => [
+            'road-runner compose.yaml build argument APP_IMAGE' => [
                 $compose,
-                '    image: "${APP_IMAGE:-ghcr.io/yii2-extensions/road-runner:8.5-debian-dev}"',
+                '        APP_IMAGE: "${APP_IMAGE:-ghcr.io/yii2-extensions/road-runner:8.5-debian-dev}"',
             ],
         ];
     }

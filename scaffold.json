@@ -6,11 +6,25 @@
         }
     },
     "modes": {
-        ".gitignore": "append"
+        ".gitignore": "append",
+        "docker/php/extensions": "append"
+    },
+    "merge": {
+        "docker/php/extensions": "list"
+    },
+    "groups": {
+        "runtime": {
+            "summary": "The server that runs the application with Docker Compose."
+        },
+        "extensions": {
+            "multiple": true,
+            "summary": "PHP extensions to build into the image of the runtime."
+        }
     },
     "layers": {
         "apache": {
             "summary": "Apache with PHP-FPM, run with Docker Compose.",
+            "group": "runtime",
             "requires-tools": ["docker"],
             "copy": [
                 { "from": "layers/shared/project", "to": "." },
@@ -28,6 +42,7 @@
         },
         "franken-php": {
             "summary": "FrankenPHP in classic mode, run with Docker Compose.",
+            "group": "runtime",
             "requires-tools": ["docker"],
             "copy": [
                 { "from": "layers/shared/project", "to": "." },
@@ -45,6 +60,7 @@
         },
         "franken-php-worker": {
             "summary": "FrankenPHP in worker mode, run with Docker Compose.",
+            "group": "runtime",
             "requires-tools": ["docker"],
             "copy": [
                 { "from": "layers/shared/project", "to": "." },
@@ -79,6 +95,8 @@
         },
         "nginx": {
             "summary": "nginx with PHP-FPM, run with Docker Compose.",
+            "group": "runtime",
+            "recommended": true,
             "requires-tools": ["docker"],
             "copy": [
                 { "from": "layers/shared/project", "to": "." },
@@ -96,6 +114,7 @@
         },
         "road-runner": {
             "summary": "RoadRunner, run with Docker Compose.",
+            "group": "runtime",
             "requires-tools": ["docker"],
             "copy": [
                 { "from": "layers/shared/project", "to": "." },
@@ -127,6 +146,50 @@
                     "yii2-extensions/road-runner": "^0.5"
                 }
             }
+        },
+        "memcached": {
+            "summary": "The memcached extension, a client of Memcached, built into the image.",
+            "group": "extensions",
+            "requires-groups": ["runtime"],
+            "copy": [
+                {
+                    "from": "layers/memcached/docker/php/extensions",
+                    "to": "docker/php/extensions"
+                }
+            ]
+        },
+        "mongodb": {
+            "summary": "The mongodb extension, the driver of MongoDB, built into the image.",
+            "group": "extensions",
+            "requires-groups": ["runtime"],
+            "copy": [
+                {
+                    "from": "layers/mongodb/docker/php/extensions",
+                    "to": "docker/php/extensions"
+                }
+            ]
+        },
+        "soap": {
+            "summary": "The soap extension, for SOAP clients and servers, built into the image.",
+            "group": "extensions",
+            "requires-groups": ["runtime"],
+            "copy": [
+                {
+                    "from": "layers/soap/docker/php/extensions",
+                    "to": "docker/php/extensions"
+                }
+            ]
+        },
+        "yaml": {
+            "summary": "The yaml extension, to parse and write YAML, built into the image.",
+            "group": "extensions",
+            "requires-groups": ["runtime"],
+            "copy": [
+                {
+                    "from": "layers/yaml/docker/php/extensions",
+                    "to": "docker/php/extensions"
+                }
+            ]
         }
     }
 }

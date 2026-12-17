@@ -1,13 +1,14 @@
 # Installation guide
 
-This guide adds one runtime layer of `yii2-framework/starter-runtime` to an application created from
-[`yii2-framework/starter`][starter], and starts it.
+This guide adds one runtime layer of `yii2-framework/starter-runtime`, and the PHP extensions it needs, to an
+application created from [`yii2-framework/starter`][starter], and starts it.
 
 ## Requirements
 
-- An application built from `yii2-framework/starter`, which requires [`php-forge/scaffold`][scaffold] `^0.7`: its
-  `remove` takes back what `add` wrote into `composer.json` (see [Removing the layer](#removing-the-layer)). An
-  application created with an older starter gets it with `composer update yii2-framework/starter php-forge/scaffold`.
+- An application built from `yii2-framework/starter`, which requires [`php-forge/scaffold`][scaffold] `^0.7.1`: its
+  `remove` takes back what `add` wrote into `composer.json` (see [Removing the layer](#removing-the-layer)), and it
+  reads the groups of the layers. An application created with an older starter gets it with
+  `composer update yii2-framework/starter php-forge/scaffold`.
 - PHP `8.3` or later on the host, for Composer and the console commands. On PHP 8.6 add `--ignore-platform-req=php` to
   the Composer commands until `ezyang/htmlpurifier`, a requirement of Yii 22.0, allows it.
 - For `road-runner`, the `sockets` extension in the PHP of the host as well: Composer checks it when it installs
@@ -16,11 +17,11 @@ This guide adds one runtime layer of `yii2-framework/starter-runtime` to an appl
 - Docker Engine `25.0` or later with the Compose plugin (`docker compose`) `2.24.0` or later. The first start pulls a
   published image, `ghcr.io/yii2-extensions/apache`, `ghcr.io/yii2-extensions/fpm` (with `nginx:stable-alpine` from
   Docker Hub under `nginx`), `ghcr.io/yii2-extensions/frankenphp` or `ghcr.io/yii2-extensions/road-runner`, from the
-  GitHub Container Registry, about 740, 610, 820 and 720 MB unpacked, without an account (see
-  [Published images](#published-images)), so it needs the network once. The health checks of the layers probe once a
-  second while the container starts (`start_interval`), which needs both versions: Docker Engine supports the setting
-  from 25.0, Compose 2.24.0 is the first release that passes it to Docker, and Compose 2.24.0 to 5.0 refuse to create
-  the containers on an older engine. See [Health checks](#health-checks).
+  GitHub Container Registry, about 740, 610, 820 and 720 MB unpacked, without an account, and builds the image of the
+  project on it (see [Published images](#published-images)), so it needs the network once. The health checks of the
+  layers probe once a second while the container starts (`start_interval`), which needs both versions: Docker Engine
+  supports the setting from 25.0, Compose 2.24.0 is the first release that passes it to Docker, and Compose 2.24.0 to
+  5.0 refuse to create the containers on an older engine. See [Health checks](#health-checks).
 
 ## 1. Require the package
 
@@ -38,9 +39,16 @@ vendor/bin/scaffold add yii2-framework/starter-runtime --layer=nginx --yes    # 
 ```
 
 `add` lists the package in `extra.scaffold.allowed-packages` and records the layer in `extra.scaffold.layer`. Then it
-writes the files of the layer, listed under [Layers](#layers). Every file is written in mode `replace`: a release of
-this package updates it on the next Composer run until you edit it; an edited file is skipped and reported by
-`vendor/bin/scaffold status`.
+writes the files of the layer, listed under [Layers](#layers). Every file but `.gitignore` and `docker/php/extensions`
+is written in mode `replace`: a release of this package updates it on the next Composer run until you edit it; an edited
+file is skipped and reported by `vendor/bin/scaffold status`.
+
+The layers come in two groups. A project takes one layer of `runtime`, the five servers, and any number of `extensions`,
+the PHP extensions to build into the image (see [Extensions](#extensions)), in one `add`:
+
+```bash
+vendor/bin/scaffold add yii2-framework/starter-runtime --layer=nginx --layer=yaml --layer=soap --yes
+```
 
 Every layer also appends `@php docker/host-user.php` to the `post-install-cmd` and `post-update-cmd` scripts of
 `composer.json`, after the scripts the project already lists there. The script writes your user and group ids into
@@ -137,9 +145,12 @@ them behind:
 | `.gitignore`                       | `append`  | Adds `.env`; see [The user PHP runs as](#the-user-php-runs-as).                                |
 | `config/modules/debug-runtime.php` | `replace` | Lets the debugger answer the default gateway of the container; see [Debugger](#debugger).      |
 | `docker/host-user.php`             | `replace` | Writes `APP_UID` and `APP_GID` into `.env`; see [The user PHP runs as](#the-user-php-runs-as). |
+| `docker/php/Dockerfile`            | `replace` | Builds the published image with the extensions of the list; see [Extensions](#extensions).     |
+| `docker/php/extensions`            | `append`  | The list of extensions, a comment and no entry; see [Extensions](#extensions).                 |
 
-The `compose.yaml` of every layer runs PHP as `APP_UID:APP_GID`, sets `DEBUG_ROUTE_TABLE` in the PHP container, declares
-a [health check](#health-checks), and maps `APP_PORT` on `127.0.0.1` of the host to the port of the server.
+The `compose.yaml` of every layer builds the PHP service from `docker/php/Dockerfile`, runs PHP as `APP_UID:APP_GID`,
+sets `DEBUG_ROUTE_TABLE` in the PHP container, declares a [health check](#health-checks), and maps `APP_PORT` on
+`127.0.0.1` of the host to the port of the server.
 
 ### `apache`
 
@@ -203,7 +214,7 @@ names that change with their content.
 - The image reads the variable from release `v2.9.0` of `yii2-extensions/docker-images`. An image built before that
   release, a tag frozen at `v2.8.0` or a rolling tag pulled before `v2.9.0` came out, ignores it and gives images, CSS
   and fonts one year, gives JavaScript files no lifetime and answers a compressed file in full when the browser asks
-  again; `docker compose pull` fetches the current build of a rolling tag. The entrypoint logs
+  again; `docker compose build --pull` fetches the current build of a rolling tag. The entrypoint logs
   `Browsers revalidate images, CSS and fonts on every use (APACHE_STATIC_CACHE_MAX_AGE=0)` when it reads the value.
 
 #### PHP settings of `apache`
@@ -501,22 +512,48 @@ also `= & , %`). They are settings: `.env` and the environment carry no key, pas
 `${NAME:-default}` in a value you write into `.rr.yaml`: RoadRunner 3.4 expands a value that also holds a plain
 `${NAME}` to an empty string.
 
+### Extensions
+
+The layers of the group `extensions` each add one line, the name of a PHP extension the images do not load, to
+`docker/php/extensions`:
+
+| Layer       | What it ships                                                           |
+| ----------- | ----------------------------------------------------------------------- |
+| `memcached` | The memcached extension, a client of Memcached, built into the image.   |
+| `mongodb`   | The mongodb extension, the driver of MongoDB, built into the image.     |
+| `soap`      | The soap extension, for SOAP clients and servers, built into the image. |
+| `yaml`      | The yaml extension, to parse and write YAML, built into the image.      |
+
+- Each needs a runtime layer: `add` of an extension alone stops with
+  `The layer "yaml" requires a layer of the group "runtime"; select one of: apache, franken-php, franken-php-worker, nginx, road-runner.`
+- The file is merged as a list: the lines of the selected layers follow the comment of the runtime layer, each after a
+  blank line, and a line of your own stays. `add --layer=<name> --yes` takes one more and keeps the others;
+  `remove yii2-framework/starter-runtime --layer=<name> --yes` takes its line out.
+- `docker/php/Dockerfile` builds `APP_IMAGE` and runs the `install-extensions` command of the image, as root, with the
+  entries of the list, skipping comments and blank lines; without an entry it adds nothing. Compose builds it on every
+  `docker compose up --detach --wait` (`pull_policy: build`): from the cache in about a second while the list is the
+  same, and again after a change of the list, which compiles the extensions in tens of seconds.
+- An extension that does not build on a version of PHP fails the build of the image: that is a limit of the image, which
+  lists them under [Optional extensions][image-extensions].
+
 ## Published images
 
-The layers build no image: their `compose.yaml` runs a published image of [`yii2-extensions/docker-images`][image],
+The layers build the image of the project on a published image of [`yii2-extensions/docker-images`][image], which
+`APP_IMAGE` passes to `docker/php/Dockerfile` as a build argument,
 `${APP_IMAGE:-ghcr.io/yii2-extensions/apache:8.5-debian-dev}`,
 `${APP_IMAGE:-ghcr.io/yii2-extensions/frankenphp:8.5-debian-dev}` or
 `${APP_IMAGE:-ghcr.io/yii2-extensions/road-runner:8.5-debian-dev}`, and the PHP-FPM service of `nginx`
 `${APP_IMAGE:-ghcr.io/yii2-extensions/fpm:8.5-debian-dev}`: PHP 8.5, in the `dev` variant of the image, which has
 Composer, Xdebug and Node.js and the development settings of the image in place of `php.ini-development`. The images are
 public: Docker pulls them without an account on the first start, for `linux/amd64` and `linux/arm64`. Set `APP_IMAGE` in
-`.env`, or in the environment, to run another tag or image:
+`.env`, or in the environment, to build on another tag or image:
 
 - **Rolling and frozen tags.** `8.5-debian-dev` is rebuilt every week from the latest release of the image, with the
-  security fixes of PHP and Debian. Compose pulls it only when it is missing, so a project keeps the build it has until
-  `docker compose pull` and the next `docker compose up --detach --wait`. A tag with the release, such as
-  `8.5-debian-dev-v3.0.0`, never changes: use it when every machine must run the same image. The tags and releases are
-  listed in the [image documentation][image-tags]; PHP `8.3`, `8.4` and `8.6` and the variant `prod` have the same tags.
+  security fixes of PHP and Debian. The build pulls it only when it is missing, so a project keeps the build it has
+  until `docker compose build --pull` (and `docker compose pull web` for nginx under `nginx`). A tag with the release,
+  such as `8.5-debian-dev-v3.0.0`, never changes: use it when every machine must run the same image. The tags and
+  releases are listed in the [image documentation][image-tags]; PHP `8.3`, `8.4` and `8.6` and the variant `prod` have
+  the same tags.
 - **What the image does at the start.** Its entrypoint prints a banner, creates `runtime/` and `public/assets/` in the
   project when they are missing, checks the variables of its server and stops with a remedy for an invalid one, and
   starts the server: `supervisord` with Apache and PHP-FPM under `apache`, `rr serve -c /app/.rr.yaml -w /app` under
@@ -564,33 +601,15 @@ public: Docker pulls them without an account on the first start, for `linux/amd6
 
 ### Building the image locally
 
-To add a PHP extension or a system package, build an image of your own from the published one, with a
-`compose.override.yaml` next to `compose.yaml`:
-
-```yaml
-services:
-  app:
-    image: my-app-apache
-    build: docker/app
-```
-
-```dockerfile
-# docker/app/Dockerfile
-FROM ghcr.io/yii2-extensions/apache:8.5-debian-dev
-
-USER root
-RUN install-extensions gmp
-USER www-data
-```
-
-Under the other layers, start from the image their `compose.yaml` names, such as
-`ghcr.io/yii2-extensions/fpm:8.5-debian-dev` for the `app` service of `nginx`. `docker compose up --detach --wait`
-builds it when it is missing; after a change to the Dockerfile, add `--build`. `image` names the result, so your build
-does not take the name of the published image, and `docker compose down --rmi local` removes it. An image built from
-another base must do what the published one does for the layer: start the server with the variables `compose.yaml`
-passes, run as any `APP_UID:APP_GID`, and provide the `healthcheck` command the health check runs, or set
-`healthcheck.test` in `compose.override.yaml`. Under `apache` it must also bring the rules of the virtual host that
-`public/.htaccess` inherits.
+The layers build the image of the project already. A PHP extension is one more line in `docker/php/extensions`, a layer
+of [Extensions](#extensions) or a line of your own with a name `install-extensions` of the image accepts, such as `gmp`.
+Anything else, such as a system package, is a step you add to `docker/php/Dockerfile` between `USER root` and
+`USER www-data`; the file is then yours, `vendor/bin/scaffold status` reports it as edited, and a release of this
+package no longer updates it. `docker compose down --rmi local` removes the image Compose built. An image `APP_IMAGE`
+names from another base must do what the published one does for the layer: start the server with the variables
+`compose.yaml` passes, run as any `APP_UID:APP_GID`, provide the user `www-data`, `install-extensions` for a list with
+an entry, and the `healthcheck` command the health check runs, or set `healthcheck.test` in `compose.override.yaml`.
+Under `apache` it must also bring the rules of the virtual host that `public/.htaccess` inherits.
 
 ## What the server configuration does
 
@@ -733,23 +752,25 @@ components again for every request, and keeps `db` and `cache`; the configuratio
 
 ## Switching to another layer
 
-A project takes one layer of the package at a time, so a switch removes the package and adds it again:
+A project takes one runtime layer at a time, so a switch removes the package and adds it again, with the extension
+layers it takes:
 
 ```bash
 docker compose down
 vendor/bin/scaffold remove yii2-framework/starter-runtime --yes
-vendor/bin/scaffold add yii2-framework/starter-runtime --layer=franken-php --yes
+vendor/bin/scaffold add yii2-framework/starter-runtime --layer=franken-php --layer=yaml --yes
 vendor/bin/scaffold prune --force
 docker compose up --detach --build --wait
 ```
 
 - Stop the containers first, while `compose.yaml` still describes them.
-- Every layer ships `compose.yaml`, `config/modules/debug-runtime.php` and `docker/host-user.php`, so the new layer
-  rewrites them, and appends the same `.env` entry to `.gitignore`, which therefore stays as it is. The other files of
-  the old layer become orphans, and `prune --force` deletes the ones you did not edit. Until then nothing serves them:
-  `public/.htaccess` is a hidden file that the other servers refuse, and the new `compose.yaml` does not use the Docker
-  files of the old layer. `franken-php` and `franken-php-worker` share `Caddyfile`, and the two worker layers share
-  `config/container/runtime.php` and `public/index.php`: the new layer rewrites them.
+- Every runtime layer ships `compose.yaml`, `config/modules/debug-runtime.php`, `docker/host-user.php` and
+  `docker/php/`, so the new layer rewrites them, and appends the same `.env` entry to `.gitignore`, which therefore
+  stays as it is. The other files of the old layer become orphans, and `prune --force` deletes the ones you did not
+  edit. Until then nothing serves them: `public/.htaccess` is a hidden file that the other servers refuse, and the new
+  `compose.yaml` does not use the Docker files of the old layer. `franken-php` and `franken-php-worker` share
+  `Caddyfile`, and the two worker layers share `config/container/runtime.php` and `public/index.php`: the new layer
+  rewrites them.
 - `remove` takes the two `@php docker/host-user.php` entries out of `composer.json` and the new layer writes them back,
   so each script lists the entry once. `.env` stays as it is.
 - An edited `compose.yaml` is not rewritten: `add` reports it as user-modified and `vendor/bin/scaffold status` as a
@@ -783,11 +804,11 @@ composer update httpsoft/http-message yii2-extensions/franken-php    # a worker 
 composer remove yii2-framework/starter-runtime
 ```
 
-`--rmi local` also removes an image Compose built for the project from `compose.override.yaml`; the published images the
-layer pulled stay in Docker for other projects, and `docker image rm` with their names removes them. `remove` takes the
-package out of `allowed-packages` and the layer out of `extra.scaffold.layer`; the files of the layer become orphans,
-and `prune --force` deletes the ones you did not edit. A worker layer gives `public/index.php` back to the starter. The
-application then runs with the PHP built-in server: `php -S localhost:8080 -t public public/router.php`.
+`--rmi local` also removes the image Compose built for the project from `docker/php/Dockerfile`; the published images
+the layer pulled stay in Docker for other projects, and `docker image rm` with their names removes them. `remove` takes
+the package out of `allowed-packages` and the layer out of `extra.scaffold.layer`; the files of the layer become
+orphans, and `prune --force` deletes the ones you did not edit. A worker layer gives `public/index.php` back to the
+starter. The application then runs with the PHP built-in server: `php -S localhost:8080 -t public public/router.php`.
 
 `remove` also takes back what `add` wrote into `composer.json`, as `scaffold-lock.json` records it: the two
 `@php docker/host-user.php` entries, the requirements of a worker layer, and the sections and lists `add` created for
@@ -819,6 +840,7 @@ entry too, unless you keep other settings in it.
 [image]: https://github.com/yii2-extensions/docker-images
 [image-configuration]: https://github.com/yii2-extensions/docker-images/blob/main/docs/configuration.md
 [image-configuration-apache]: https://github.com/yii2-extensions/docker-images/blob/main/docs/php.md#php-settings
+[image-extensions]: https://github.com/yii2-extensions/docker-images/blob/main/docs/extensions.md#optional-extensions
 [image-tags]: https://github.com/yii2-extensions/docker-images/blob/main/docs/tags.md#tags
 [road-runner-install]: https://github.com/yii2-extensions/road-runner/blob/main/docs/installation.md
 [scaffold]: https://github.com/php-forge/scaffold

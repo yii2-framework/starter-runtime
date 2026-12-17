@@ -3,19 +3,27 @@
 # http://127.0.0.1:8080, configured by the `Caddyfile` of the project, in the image
 # `ghcr.io/yii2-extensions/frankenphp`.
 #
-# Start it with `docker compose up --detach --wait` and stop it with `docker compose down`. The first start pulls the
-# image; `docker compose pull` fetches a newer build of its tag. The workers keep the application in memory, so a
-# changed PHP file is served after `docker compose restart app` or a restart of the workers through the admin API. Keep
-# your changes in `compose.override.yaml`, which Compose merges into this file and no layer ships. `APP_IMAGE` names
-# another image or tag, and `APP_PORT` changes the port, which only the loopback address of the host publishes.
-# `APP_UID` and `APP_GID` must match the owner of the project, so PHP can write `runtime/` and `public/assets/`:
-# `docker/host-user.php` writes both into `.env` on every Composer install and update. These and the variables below
-# are read from `.env` or from the environment of `docker compose` too, as settings: none of them holds a secret.
+# Start it with `docker compose up --detach --wait` and stop it with `docker compose down`. The first start builds the
+# image of `docker/php/Dockerfile`, with the PHP extensions `docker/php/extensions` lists, and a start after a change of
+# the list builds it again; `docker compose build --pull` fetches a newer build of its tag. The workers keep the
+# application in memory, so a changed PHP file is served after `docker compose restart app` or a restart of the workers
+# through the admin API. Keep your changes in `compose.override.yaml`, which Compose merges into this file and no layer
+# ships. `APP_IMAGE` names another image or tag, and `APP_PORT` changes the port, which only the loopback address of the
+# host publishes. `APP_UID` and `APP_GID` must match the owner of the project, so PHP can write `runtime/` and
+# `public/assets/`: `docker/host-user.php` writes both into `.env` on every Composer install and update. These and the
+# variables below are read from `.env` or from the environment of `docker compose` too, as settings: none of them holds
+# a secret.
 services:
   app:
     # PHP 8.5 in the `dev` variant, with Composer and Xdebug. The tag follows the weekly rebuilds of the image; a tag
     # such as `8.5-debian-dev-v3.0.0` stays fixed.
-    image: "${APP_IMAGE:-ghcr.io/yii2-extensions/frankenphp:8.5-debian-dev}"
+    build:
+      # `docker/php/Dockerfile` adds to this image the PHP extensions `docker/php/extensions` lists.
+      context: docker/php
+      args:
+        APP_IMAGE: "${APP_IMAGE:-ghcr.io/yii2-extensions/frankenphp:8.5-debian-dev}"
+    # every `up` builds again: from the cache, unless the list changed.
+    pull_policy: build
     environment:
       # `config/modules/debug-runtime.php` lets the debugger answer the default gateway it reads from this route table,
       # the address the requests to the published port come from; each worker reads it once, when it starts.
