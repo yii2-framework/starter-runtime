@@ -47,6 +47,10 @@ final class PublishedImageProvider
             ...self::nginxLines(),
             ...self::roadRunnerLines(),
             ...self::xdebugLines(),
+            'xdebug-request docker/xdebug.env' => [
+                'layers/xdebug-request/docker/xdebug.env',
+                'PHP_XDEBUG_START_WITH_REQUEST=yes',
+            ],
         ];
     }
 

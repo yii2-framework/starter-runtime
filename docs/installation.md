@@ -43,8 +43,9 @@ writes the files of the layer, listed under [Layers](#layers). Every file but `.
 is written in mode `replace`: a release of this package updates it on the next Composer run until you edit it; an edited
 file is skipped and reported by `vendor/bin/scaffold status`.
 
-The layers come in two groups. A project takes one layer of `runtime`, the five servers, and any number of `extensions`,
-the PHP extensions to build into the image (see [Extensions](#extensions)), in one `add`:
+The layers come in groups. A project takes one layer of `runtime`, the five servers, any number of `extensions`, the PHP
+extensions to build into the image (see [Extensions](#extensions)), and at most one of `debug` (see
+[Debugging every request](#debugging-every-request)), in one `add`:
 
 ```bash
 vendor/bin/scaffold add yii2-framework/starter-runtime --layer=nginx --layer=yaml --layer=soap --yes
@@ -140,13 +141,14 @@ Every layer copies `layers/shared/project` of this package into the project root
 `layers/shared/stubs/gitignore` to `.gitignore`, so a switch between two layers rewrites these files instead of leaving
 them behind:
 
-| Destination                        | Mode      | Note                                                                                           |
-| ---------------------------------- | --------- | ---------------------------------------------------------------------------------------------- |
-| `.gitignore`                       | `append`  | Adds `.env`; see [The user PHP runs as](#the-user-php-runs-as).                                |
-| `config/modules/debug-runtime.php` | `replace` | Lets the debugger answer the default gateway of the container; see [Debugger](#debugger).      |
-| `docker/host-user.php`             | `replace` | Writes `APP_UID` and `APP_GID` into `.env`; see [The user PHP runs as](#the-user-php-runs-as). |
-| `docker/php/Dockerfile`            | `replace` | Builds the published image with the extensions of the list; see [Extensions](#extensions).     |
-| `docker/php/extensions`            | `append`  | The list of extensions, a comment and no entry; see [Extensions](#extensions).                 |
+| Destination                        | Mode      | Note                                                                                                  |
+| ---------------------------------- | --------- | ----------------------------------------------------------------------------------------------------- |
+| `.gitignore`                       | `append`  | Adds `.env`; see [The user PHP runs as](#the-user-php-runs-as).                                       |
+| `config/modules/debug-runtime.php` | `replace` | Lets the debugger answer the default gateway of the container; see [Debugger](#debugger).             |
+| `docker/host-user.php`             | `replace` | Writes `APP_UID` and `APP_GID` into `.env`; see [The user PHP runs as](#the-user-php-runs-as).        |
+| `docker/php/Dockerfile`            | `replace` | Builds the published image with the extensions of the list; see [Extensions](#extensions).            |
+| `docker/php/extensions`            | `append`  | The list of extensions, a comment and no entry; see [Extensions](#extensions).                        |
+| `docker/xdebug.env`                | `append`  | Variables of Xdebug, a comment and no entry; see [Debugging every request](#debugging-every-request). |
 
 The `compose.yaml` of every layer builds the PHP service from `docker/php/Dockerfile`, runs PHP as `APP_UID:APP_GID`,
 sets `DEBUG_ROUTE_TABLE` in the PHP container, declares a [health check](#health-checks), and maps `APP_PORT` on
@@ -535,6 +537,28 @@ The layers of the group `extensions` each add one line, the name of a PHP extens
   same, and again after a change of the list, which compiles the extensions in tens of seconds.
 - An extension that does not build on a version of PHP fails the build of the image: that is a limit of the image, which
   lists them under [Optional extensions][image-extensions].
+
+### Debugging every request
+
+The layer `xdebug-request` of the group `debug` adds `PHP_XDEBUG_START_WITH_REQUEST=yes` to `docker/xdebug.env`, which
+every runtime layer ships with a comment and no entry. The PHP service reads that file when it exists (`env_file` with
+`required: false`, so a project updated from an earlier release starts before its next Composer run writes it), and a
+variable of its `environment` wins over it. Xdebug then connects to the IDE at every request and command, without a
+trigger:
+
+```bash
+vendor/bin/scaffold add yii2-framework/starter-runtime --layer=xdebug-request --yes
+docker compose up --detach --wait
+```
+
+- Without an IDE listening, a request still answers, after the connection timeout: under `apache` a page of the starter
+  took 212 ms instead of 11 ms, and every request logs `Time-out connecting to debugging client`. Take the layer while
+  you debug.
+- `vendor/bin/scaffold remove yii2-framework/starter-runtime --layer=xdebug-request --yes` takes the line out and leaves
+  the comment, and the next `docker compose up --detach --wait` recreates the container without the variable.
+- Under `franken-php-worker` and `road-runner`, `XDEBUG_MODE` stays `off`, so the layer alone changes nothing there: set
+  `XDEBUG_MODE=develop,debug` in `.env` as well. Xdebug then connects when a worker boots, not at each request (see
+  [Published images](#published-images), Xdebug).
 
 ## Published images
 

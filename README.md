@@ -39,7 +39,8 @@ layers, and a project takes one layer of the group `runtime`:
 | `road-runner`        | RoadRunner, run with Docker Compose.                 | `docker` |
 
 and any number of the group `extensions`, the PHP extensions the images do not load, built into the image of the
-project: `memcached`, `mongodb`, `soap` and `yaml`.
+project: `memcached`, `mongodb`, `soap` and `yaml`; and at most one of the group `debug`: `xdebug-request`, which makes
+Xdebug connect to the IDE at every request, without a trigger.
 
 `scaffold.json` declares everything a layer brings, so nothing about it is written anywhere else. Every runtime layer:
 

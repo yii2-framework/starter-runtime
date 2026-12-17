@@ -7,10 +7,12 @@
     },
     "modes": {
         ".gitignore": "append",
-        "docker/php/extensions": "append"
+        "docker/php/extensions": "append",
+        "docker/xdebug.env": "append"
     },
     "merge": {
-        "docker/php/extensions": "list"
+        "docker/php/extensions": "list",
+        "docker/xdebug.env": "list"
     },
     "groups": {
         "runtime": {
@@ -19,6 +21,9 @@
         "extensions": {
             "multiple": true,
             "summary": "PHP extensions to build into the image of the runtime."
+        },
+        "debug": {
+            "summary": "Whether Xdebug debugs every request without a trigger."
         }
     },
     "layers": {
@@ -188,6 +193,17 @@
                 {
                     "from": "layers/yaml/docker/php/extensions",
                     "to": "docker/php/extensions"
+                }
+            ]
+        },
+        "xdebug-request": {
+            "summary": "Xdebug connects to the IDE at every request, without a trigger.",
+            "group": "debug",
+            "requires-groups": ["runtime"],
+            "copy": [
+                {
+                    "from": "layers/xdebug-request/docker/xdebug.env",
+                    "to": "docker/xdebug.env"
                 }
             ]
         }

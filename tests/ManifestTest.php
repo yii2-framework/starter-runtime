@@ -97,6 +97,13 @@ final class ManifestTest extends TestCase
             $sources[] = $source;
         }
 
+        foreach (LayerProvider::toolLayers() as [, , $files]) {
+            $sources = [
+                ...$sources,
+                ...array_values($files),
+            ];
+        }
+
         $shipped = [];
 
         foreach (FileTree::files(dirname(__DIR__) . '/layers') as $file) {
@@ -190,13 +197,13 @@ final class ManifestTest extends TestCase
         self::assertSame(
             LayerProvider::MODES,
             Json::find($manifest, 'modes'),
-            "'.gitignore' and the list of extensions must be appended to in every layer.",
+            "'.gitignore', the list of extensions and the variables of Xdebug must be appended to in every layer.",
         );
-        // the default strategy of a file without extension is `text`, which does not skip comments.
+        // `text` would keep comments as entries, and `ini` adds the key above the comment and keeps it on removal.
         self::assertSame(
-            ['docker/php/extensions' => 'list'],
+            ['docker/php/extensions' => 'list', 'docker/xdebug.env' => 'list'],
             Json::find($manifest, 'merge'),
-            'List of extensions must be merged as a list.',
+            'List of extensions and variables of Xdebug must be merged as lists.',
         );
 
         foreach (array_keys(LayerProvider::metadata()) as $name) {
@@ -227,6 +234,9 @@ final class ManifestTest extends TestCase
                 'extensions' => [
                     'multiple' => true,
                     'summary' => 'PHP extensions to build into the image of the runtime.',
+                ],
+                'debug' => [
+                    'summary' => 'Whether Xdebug debugs every request without a trigger.',
                 ],
             ],
             Json::find(Json::decodeFile(dirname(__DIR__) . '/scaffold.json'), 'groups'),
@@ -281,6 +291,7 @@ final class ManifestTest extends TestCase
                 'mongodb',
                 'soap',
                 'yaml',
+                'xdebug-request',
             ],
             is_array($layers) ? array_keys($layers) : null,
             'Layers must be the documented ones.',
@@ -301,6 +312,32 @@ final class ManifestTest extends TestCase
             0,
             $exitCode,
             'Syntax must be valid: ' . implode(' ', $output),
+        );
+    }
+
+    /**
+     * @param array<string, string> $files
+     */
+    #[DataProviderExternal(LayerProvider::class, 'toolLayers')]
+    public function testToolLayerShipsOnlyItsFiles(string $layer, string $summary, array $files): void
+    {
+        $manifest = Json::decodeFile(dirname(__DIR__) . '/scaffold.json');
+
+        $copy = [];
+
+        foreach ($files as $destination => $source) {
+            $copy[] = ['from' => $source, 'to' => $destination];
+        }
+
+        self::assertSame(
+            $summary,
+            Json::find($manifest, 'layers', $layer, 'summary'),
+            'Summary must match.',
+        );
+        self::assertSame(
+            $copy,
+            Json::find($manifest, 'layers', $layer, 'copy'),
+            'Layer must ship only its files.',
         );
     }
 }
