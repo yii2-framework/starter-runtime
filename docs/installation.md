@@ -347,7 +347,10 @@ which only processes of the container reach, so the workers can be restarted aft
 [Working with a worker layer](#working-with-a-worker-layer)).
 
 Without Docker, run `FRANKENPHP_MODE=worker frankenphp run --config Caddyfile` from the project root, with a FrankenPHP
-build that has the intl extension.
+build that has the intl extension. Nothing sets `FRANKENPHP_ADMIN_ADDRESS` there, so the admin API is off and a changed
+class is served once that process is restarted; started with `FRANKENPHP_ADMIN_ADDRESS=unix//tmp/frankenphp-admin.sock`
+too, the workers restart with the `curl` command of [Working with a worker layer](#working-with-a-worker-layer), run on
+the host without `docker compose exec app`.
 
 #### Updating a project that used the local build of FrankenPHP
 
