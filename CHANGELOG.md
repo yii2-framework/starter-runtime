@@ -6,6 +6,8 @@ The format is based on Keep a Changelog, and this project adheres to Semantic Ve
 
 ## 0.1.1 Under development
 
+- fix: write `APP_UID` and `APP_GID` also when the static binary of the installer runs `docker/host-user.php`.
+
 ## 0.1.0 December 17, 2026
 
 - feat: initial development release.
