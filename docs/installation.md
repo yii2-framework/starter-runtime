@@ -5,7 +5,7 @@ application created from [`yii2-framework/starter`][starter], and starts it.
 
 ## Requirements
 
-- An application built from `yii2-framework/starter`, which requires [`php-forge/scaffold`][scaffold] `^0.7.1`: its
+- An application built from `yii2-framework/starter`, which requires [`php-forge/scaffold`][scaffold] `^0.7.2`: its
   `remove` takes back what `add` wrote into `composer.json` (see [Removing the layer](#removing-the-layer)), and it
   reads the groups of the layers. An application created with an older starter gets it with
   `composer update yii2-framework/starter php-forge/scaffold`.
@@ -26,7 +26,7 @@ application created from [`yii2-framework/starter`][starter], and starts it.
 ## 1. Require the package
 
 ```bash
-composer require yii2-framework/starter-runtime:^0.1@dev
+composer require yii2-framework/starter-runtime:^0.1
 ```
 
 The package requires only the starter. Nothing is written into the project until you add a layer.

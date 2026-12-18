@@ -75,11 +75,11 @@ runtime package and `httpsoft/http-message` to the `require` section of the proj
 
 ## Quick start
 
-Start from an application created with `yii2-framework/starter`, which requires `php-forge/scaffold` `^0.7.1`, then add
+Start from an application created with `yii2-framework/starter`, which requires `php-forge/scaffold` `^0.7.2`, then add
 a layer and start it:
 
 ```bash
-composer require yii2-framework/starter-runtime:^0.1@dev
+composer require yii2-framework/starter-runtime:^0.1
 vendor/bin/scaffold add yii2-framework/starter-runtime --layer=nginx          # shows the plan
 vendor/bin/scaffold add yii2-framework/starter-runtime --layer=nginx --yes    # applies it and writes the files
 composer update --lock                                                        # writes your ids into .env

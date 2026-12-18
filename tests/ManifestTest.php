@@ -75,7 +75,7 @@ final class ManifestTest extends TestCase
         self::assertSame(
             [
                 'php' => '>=8.3',
-                'yii2-framework/starter' => '^0.1@dev',
+                'yii2-framework/starter' => '^0.1',
             ],
             Json::find($composer, 'require'),
             'Only PHP and the starter must be required.',

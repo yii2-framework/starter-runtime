@@ -38,7 +38,7 @@ needs the `sockets` extension.
 - `config/modules/debug-runtime.php` reads the route table that `DEBUG_ROUTE_TABLE` names; the tests set it to the files
   under `tests/Fixture/route`, one of them copied from a container of the `apache` layer, and load the fragment once
   through the real `config/web.php` of the starter.
-- `php-forge/scaffold` `^0.7.1` is a development requirement with its Composer plugin disabled in `allow-plugins`: the
+- `php-forge/scaffold` `^0.7.2` is a development requirement with its Composer plugin disabled in `allow-plugins`: the
   tests use the console application only, and nothing is scaffolded into this repository.
 - The PHP files of the layers are linted by the PHP that runs the suite, analysed by PHPStan and checked by ECS and
   Rector. PHPStan ignores only the missing files the entry scripts require, `vendor/autoload.php` and `config/web.php`
