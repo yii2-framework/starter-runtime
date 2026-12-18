@@ -142,8 +142,11 @@ $write = static function (string $file, int|null $uid, int|null $gid): array {
     return [0, "Wrote APP_UID={$uid} and APP_GID={$gid} into {$file}: the containers run as the owner of the project."];
 };
 
-// a test requires this file and calls the function with its own file and ids; Composer runs it as the main script.
-if ((get_included_files()[0] ?? null) !== __FILE__) {
+// a test requires this file and calls the function with its own file and ids; Composer runs it as the main script,
+// which `SCRIPT_FILENAME` names also when the binary of the installer is the PHP that runs it.
+$main = $_SERVER['SCRIPT_FILENAME'] ?? null;
+
+if (!is_string($main) || realpath($main) !== __FILE__) {
     return $write;
 }
 

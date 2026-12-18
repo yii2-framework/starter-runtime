@@ -233,6 +233,33 @@ final class HostUserTest extends TestCase
         );
     }
 
+    #[RequiresFunction('posix_geteuid')]
+    public function testRunByAProgramThatRequiresItAsItsScriptWritesTheIds(): void
+    {
+        $file = "{$this->directory}/compose.env";
+        $runner = "{$this->directory}/runner.php";
+
+        // what the static binary of the installer does to run a script: it names it in `SCRIPT_FILENAME` and requires it.
+        file_put_contents(
+            $runner,
+            '<?php $_SERVER["argv"] = $argv = [$argv[1], $argv[2]]; $_SERVER["SCRIPT_FILENAME"] = $argv[0]; '
+            . 'require $argv[0];',
+        );
+
+        $result = PhpProcess::run($this->directory, $runner, dirname(__DIR__) . '/' . self::SCRIPT, $file);
+
+        self::assertSame(
+            0,
+            $result->exitCode,
+            "Exit code must be '0'.",
+        );
+        self::assertSame(
+            HostUserProvider::COMMENT . "\nAPP_UID=" . posix_geteuid() . "\nAPP_GID=" . posix_getegid() . "\n",
+            self::contents($file),
+            'File must hold the ids of the process.',
+        );
+    }
+
     public function testSecondRunChangesNothing(): void
     {
         $file = "{$this->directory}/compose.env";
