@@ -293,6 +293,10 @@ final class PublishedImageProvider
                 $rr,
                 '  address: "${ROADRUNNER_HTTP_ADDRESS:-0.0.0.0:8080}"',
             ],
+            'road-runner .rr.yaml http.middleware' => [
+                $rr,
+                '  middleware: [headers, static, compression]',
+            ],
             'road-runner .rr.yaml http.static.dir' => [
                 $rr,
                 '    dir: "${APP_PUBLIC_DIR:-public}"',
