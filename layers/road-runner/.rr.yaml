@@ -25,8 +25,9 @@ server:
 http:
   address: "${ROADRUNNER_HTTP_ADDRESS:-0.0.0.0:8080}"
   access_logs: true
-  # `headers` comes first, so its headers reach every answer, the files `static` serves included.
-  middleware: [headers, static]
+  # `headers` comes first, so its headers reach every answer, the files `static` serves included; `compression`
+  # comes last and compresses what the workers answer (RoadRunner 3.5 or newer, the image's since v3.3.0).
+  middleware: [headers, static, compression]
   headers:
     response:
       Referrer-Policy: strict-origin-when-cross-origin

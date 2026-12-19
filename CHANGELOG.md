@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## 0.1.3 Under development
 
+- feat: compress what the workers of the `road-runner` layer answer with the `compression` middleware of RoadRunner `3.5`.
+
 ## 0.1.2 December 19, 2026
 
 - fix: skip BuildKit's `InvalidDefaultArgInFrom` check in `docker/php/Dockerfile`: its image argument has no default on purpose.
