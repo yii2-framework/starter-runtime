@@ -1,4 +1,7 @@
+# check=skip=InvalidDefaultArgInFrom
+
 # The image of the layer, with the PHP extensions `extensions` lists compiled in by `install-extensions` of the image.
+# `compose.yaml` always passes APP_IMAGE; it has no default here on purpose, so the build check above is skipped.
 ARG APP_IMAGE
 FROM ${APP_IMAGE}
 
