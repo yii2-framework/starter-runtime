@@ -133,6 +133,10 @@ final class PublishedImageProvider
                 $file,
                 'ARG APP_IMAGE',
             ],
+            'Dockerfile argument APP_IMAGE without a default is intended' => [
+                $file,
+                '# check=skip=InvalidDefaultArgInFrom',
+            ],
             'Dockerfile base image' => [
                 $file,
                 'FROM ${APP_IMAGE}',
