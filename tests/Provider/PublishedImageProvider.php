@@ -93,6 +93,10 @@ final class PublishedImageProvider
                 $file,
                 '      SKIP_COMPOSER_INSTALL: "${SKIP_COMPOSER_INSTALL:-true}"',
             ],
+            'angie default.conf FastCGI read timeout' => [
+                'layers/angie/docker/angie/default.conf',
+                '        fastcgi_read_timeout 1h;',
+            ],
             'angie compose.yaml web depends on a healthy app' => [
                 $file,
                 '        condition: service_healthy',
@@ -306,6 +310,10 @@ final class PublishedImageProvider
             'nginx compose.yaml environment SKIP_COMPOSER_INSTALL' => [
                 $file,
                 '      SKIP_COMPOSER_INSTALL: "${SKIP_COMPOSER_INSTALL:-true}"',
+            ],
+            'nginx default.conf FastCGI read timeout' => [
+                'layers/nginx/docker/nginx/default.conf',
+                '        fastcgi_read_timeout 1h;',
             ],
             'nginx compose.yaml web depends on a healthy app' => [
                 $file,

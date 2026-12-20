@@ -323,7 +323,7 @@ the official image. nginx starts once PHP-FPM answers its health check.
 | Destination                 | Mode      | Note                                                                                                                                                                                                                                                                                                                |
 | --------------------------- | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `compose.yaml`              | `replace` | Service `app`: runs the [image](#published-images) `APP_IMAGE` (PHP-FPM on port 9000 of the project network, not published) with its own start and health check. Service `web`: runs `WEB_IMAGE`, `nginx:stable-alpine` by default, sees only `public/`, read-only, maps `APP_PORT` to port 80, has a health check. |
-| `docker/nginx/default.conf` | `replace` | Server block: root `/app/public`, the entry script to `app:9000`, refused paths, headers and the health route.                                                                                                                                                                                                      |
+| `docker/nginx/default.conf` | `replace` | Server block: root `/app/public`, the entry script to `app:9000` with a read timeout of an hour, refused paths, headers and the health route.                                                                                                                                                                       |
 
 The image brings PHP and its extensions, intl among them, and the PHP-FPM pool, which passes the environment of the
 container to PHP; the project holds no Dockerfile. `compose.yaml` passes `PHP_DISPLAY_ERRORS` (`1`),
@@ -366,6 +366,8 @@ What differs from `nginx`:
   has no `curl`.
 - **Stop.** The image declares no stop signal, so `docker compose down` would send `SIGTERM`, on which Angie cuts a
   request in flight; `stop_signal: SIGQUIT` lets it finish the request, as nginx does on the signal its image declares.
+  Compose ends the container ten seconds after the signal: a request that takes longer needs `stop_grace_period` on
+  `web`, in `compose.override.yaml`.
 
 Without Docker, include the server block in the Angie configuration, as under [`nginx`](#nginx).
 
@@ -719,7 +721,8 @@ public: Docker pulls them without an account on the first start, for `linux/amd6
     default, a request with the trigger waits the same 200 ms and no session starts.
   - A request held on a breakpoint meets the time limit of the server: set `PHP_FPM_REQUEST_TIMEOUT: 0` under `apache`,
     `nginx` and `angie`, and `PHP_MAX_EXECUTION_TIME: 0` under the FrankenPHP layers, in the `environment` of
-    `compose.override.yaml`.
+    `compose.override.yaml`. Under `nginx` and `angie` the server block waits an hour for PHP-FPM
+    (`fastcgi_read_timeout 1h`), so that variable is the only limit.
 
 - **Home and Composer.** The layers run the image as `APP_UID:APP_GID`, which cannot write the home directories of the
   image; Composer, npm and npx run with `docker compose exec app` get the private home `/run/yii2/home/<uid>` from the
