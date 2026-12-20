@@ -1,0 +1,3 @@
+# agent skills, synchronized by llm/skills on every Composer install and update
+/.agents/skills
+/.claude/skills

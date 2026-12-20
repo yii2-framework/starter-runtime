@@ -169,6 +169,10 @@ final class LayerProvider
             'phpstorm',
             ['group' => 'ide', 'requires-groups' => ['runtime']],
         ];
+        $membership['skills'] = [
+            'skills',
+            ['group' => 'ai', 'recommended' => true],
+        ];
 
         return $membership;
     }
@@ -233,6 +237,34 @@ final class LayerProvider
     public static function requirementsOf(string $layer): array
     {
         return self::requirements()[$layer] ?? [];
+    }
+
+    /**
+     * Returns selections that take the `skills` layer, alone and with a runtime layer, with the `.gitignore` and the
+     * scripts the project gets.
+     *
+     * @return array<string, array{list<string>, string, array<string, list<string>>|null}>
+     */
+    public static function skillsSelections(): array
+    {
+        $skills = "# agent skills, synchronized by llm/skills on every Composer install and update\n/.agents/skills\n"
+            . "/.claude/skills\n";
+
+        return [
+            'alone' => [
+                ['skills'],
+                $skills,
+                null,
+            ],
+            'with nginx' => [
+                ['nginx', 'skills'],
+                "# environment of Docker Compose on this machine, written by docker/host-user.php\n.env\n\n{$skills}",
+                [
+                    'post-install-cmd' => ['@php docker/host-user.php'],
+                    'post-update-cmd' => ['@php docker/host-user.php'],
+                ],
+            ],
+        ];
     }
 
     /**
@@ -332,8 +364,8 @@ final class LayerProvider
     }
 
     /**
-     * Returns each layer of the groups `debug` and `ide` with its summary, its files keyed by destination, and the
-     * modes it names.
+     * Returns each layer of the groups `debug`, `ide` and `ai` with its summary, its files keyed by destination, and
+     * the modes it names.
      *
      * @return array<string, array{string, string, array<string, string>, array<string, string>}>
      */
@@ -345,6 +377,15 @@ final class LayerProvider
                 'PhpStorm, with the server app mapped to /app in a new project.',
                 ['.idea/php.xml' => 'layers/phpstorm/php.xml'],
                 ['.idea/php.xml' => 'preserve'],
+            ],
+            'skills' => [
+                'skills',
+                'Agent skills of Yii and of the installed packages.',
+                [
+                    'skills.json' => 'layers/skills/skills.json',
+                    '.gitignore' => 'layers/skills/stubs/gitignore',
+                ],
+                ['skills.json' => 'preserve'],
             ],
             'vscode' => [
                 'vscode',
