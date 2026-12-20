@@ -27,6 +27,30 @@
         }
     },
     "layers": {
+        "angie": {
+            "summary": "Angie with PHP-FPM, run with Docker Compose.",
+            "group": "runtime",
+            "requires-tools": ["docker"],
+            "copy": [
+                { "from": "layers/shared/project", "to": "." },
+                {
+                    "from": "layers/shared/stubs/gitignore",
+                    "to": ".gitignore"
+                },
+                { "from": "layers/angie/compose.yaml", "to": "compose.yaml" },
+                {
+                    "from": "layers/angie/docker/angie/default.conf",
+                    "to": "docker/angie/default.conf"
+                }
+            ],
+            "extends": ["yii2-framework/starter"],
+            "composer": {
+                "scripts": {
+                    "post-install-cmd": ["@php docker/host-user.php"],
+                    "post-update-cmd": ["@php docker/host-user.php"]
+                }
+            }
+        },
         "apache": {
             "summary": "Apache with PHP-FPM, run with Docker Compose.",
             "group": "runtime",

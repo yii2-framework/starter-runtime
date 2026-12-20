@@ -16,12 +16,13 @@ application created from [`yii2-framework/starter`][starter], and starts it.
   `--ignore-platform-req=ext-sockets` to the Composer commands.
 - Docker Engine `25.0` or later with the Compose plugin (`docker compose`) `2.24.0` or later. The first start pulls a
   published image, `ghcr.io/yii2-extensions/apache`, `ghcr.io/yii2-extensions/fpm` (with `nginx:stable-alpine` from
-  Docker Hub under `nginx`), `ghcr.io/yii2-extensions/frankenphp` or `ghcr.io/yii2-extensions/road-runner`, from the
-  GitHub Container Registry, about 740, 610, 820 and 720 MB unpacked, without an account, and builds the image of the
-  project on it (see [Published images](#published-images)), so it needs the network once. The health checks of the
-  layers probe once a second while the container starts (`start_interval`), which needs both versions: Docker Engine
-  supports the setting from 25.0, Compose 2.24.0 is the first release that passes it to Docker, and Compose 2.24.0 to
-  5.0 refuse to create the containers on an older engine. See [Health checks](#health-checks).
+  Docker Hub under `nginx`, and `docker.angie.software/angie:minimal` from the registry of Angie under `angie`),
+  `ghcr.io/yii2-extensions/frankenphp` or `ghcr.io/yii2-extensions/road-runner`, from the GitHub Container Registry,
+  about 740, 610, 820 and 720 MB unpacked, without an account, and builds the image of the project on it (see
+  [Published images](#published-images)), so it needs the network once. The health checks of the layers probe once a
+  second while the container starts (`start_interval`), which needs both versions: Docker Engine supports the setting
+  from 25.0, Compose 2.24.0 is the first release that passes it to Docker, and Compose 2.24.0 to 5.0 refuse to create
+  the containers on an older engine. See [Health checks](#health-checks).
 
 ## 1. Require the package
 
@@ -43,7 +44,7 @@ writes the files of the layer, listed under [Layers](#layers). Every file but `.
 is written in mode `replace`: a release of this package updates it on the next Composer run until you edit it; an edited
 file is skipped and reported by `vendor/bin/scaffold status`.
 
-The layers come in groups. A project takes one layer of `runtime`, the five servers, any number of `extensions`, the PHP
+The layers come in groups. A project takes one layer of `runtime`, the six servers, any number of `extensions`, the PHP
 extensions to build into the image (see [Extensions](#extensions)), at most one of `debug` (see
 [Debugging every request](#debugging-every-request)), at most one of `ide` (see [IDE](#ide)) and at most one of `ai`
 (see [Agent skills](#agent-skills)), in one `add`:
@@ -55,8 +56,8 @@ vendor/bin/scaffold add yii2-framework/starter-runtime --layer=nginx --layer=yam
 Every runtime layer also appends `@php docker/host-user.php` to the `post-install-cmd` and `post-update-cmd` scripts of
 `composer.json`, after the scripts the project already lists there; the layers of the other groups add no script. The
 script writes your user and group ids into `.env`; see [The user PHP runs as](#the-user-php-runs-as). `add` never runs
-Composer, so run it once before the first start. For a classic layer, `apache`, `nginx` or `franken-php`, the update
-`add` asks for refreshes `composer.lock` and runs the script:
+Composer, so run it once before the first start. For a classic layer, `apache`, `nginx`, `angie` or `franken-php`, the
+update `add` asks for refreshes `composer.lock` and runs the script:
 
 ```bash
 composer update --lock
@@ -322,7 +323,7 @@ the official image. nginx starts once PHP-FPM answers its health check.
 | Destination                 | Mode      | Note                                                                                                                                                                                                                                                                                                                |
 | --------------------------- | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `compose.yaml`              | `replace` | Service `app`: runs the [image](#published-images) `APP_IMAGE` (PHP-FPM on port 9000 of the project network, not published) with its own start and health check. Service `web`: runs `WEB_IMAGE`, `nginx:stable-alpine` by default, sees only `public/`, read-only, maps `APP_PORT` to port 80, has a health check. |
-| `docker/nginx/default.conf` | `replace` | Server block: root `/app/public`, the entry script to `app:9000`, refused paths, headers and the health route.                                                                                                                                                                                                      |
+| `docker/nginx/default.conf` | `replace` | Server block: root `/app/public`, the entry script to `app:9000` with a read timeout of an hour, refused paths, headers and the health route.                                                                                                                                                                       |
 
 The image brings PHP and its extensions, intl among them, and the PHP-FPM pool, which passes the environment of the
 container to PHP; the project holds no Dockerfile. `compose.yaml` passes `PHP_DISPLAY_ERRORS` (`1`),
@@ -340,6 +341,35 @@ Releases of this package before the image built PHP-FPM from `docker/php-fpm/Doc
 Without Docker, include the server block in the nginx configuration, then point `root` at the `public/` directory of the
 project and `fastcgi_pass` at your PHP-FPM. PHP-FPM must find the project under the same path as nginx, because nginx
 sends it the path of the entry script.
+
+### `angie`
+
+[Angie][angie], a fork of nginx, and PHP-FPM, in two containers, as under [`nginx`](#nginx): the same service `app`, the
+same variables and the same server block, with the official Angie image in place of nginx. Angie starts once PHP-FPM
+answers its health check.
+
+| Destination                 | Mode      | Note                                                                                                                                                                                                                      |
+| --------------------------- | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `compose.yaml`              | `replace` | Service `app`: as under `nginx`. Service `web`: runs `WEB_IMAGE`, `docker.angie.software/angie:minimal` by default, sees only `public/`, read-only, maps `APP_PORT` to port 80, has a health check, stops with `SIGQUIT`. |
+| `docker/angie/default.conf` | `replace` | Server block: the one of `nginx`, mounted at `/etc/angie/http.d/default.conf`.                                                                                                                                            |
+
+What differs from `nginx`:
+
+- **Image.** `docker.angie.software/angie:minimal` comes from the registry of Angie, not from Docker Hub, without an
+  account, for `linux/amd64` and `linux/arm64`, about 29 MB unpacked. The tag follows the releases of Angie;
+  `docker compose pull web` fetches a newer one, and a version tag such as `1.12.7-minimal` stays fixed. `WEB_IMAGE`
+  names another tag, such as `docker.angie.software/angie:alpine-latest`, which installs the loadable modules of Angie
+  and Console Light as well, about 480 MB unpacked.
+- **Server block.** Angie reads `/etc/angie/http.d/`, not `conf.d`; the directives are those of `nginx`.
+  `include fastcgi_params` reads the file of Angie, which passes `SERVER_SOFTWARE` as `Angie/<version>` to PHP.
+- **Health check.** `wget --quiet --spider http://127.0.0.1/.healthz`, with the BusyBox `wget` of the image: `minimal`
+  has no `curl`.
+- **Stop.** The image declares no stop signal, so `docker compose down` would send `SIGTERM`, on which Angie cuts a
+  request in flight; `stop_signal: SIGQUIT` lets it finish the request, as nginx does on the signal its image declares.
+  Compose ends the container ten seconds after the signal: a request that takes longer needs `stop_grace_period` on
+  `web`, in `compose.override.yaml`.
+
+Without Docker, include the server block in the Angie configuration, as under [`nginx`](#nginx).
 
 ### `franken-php`
 
@@ -528,7 +558,7 @@ The layers of the group `extensions` each add one line, the name of a PHP extens
 | `yaml`      | The yaml extension, to parse and write YAML, built into the image.      |
 
 - Each needs a runtime layer: `add` of an extension alone stops with
-  `The layer "yaml" requires a layer of the group "runtime"; select one of: apache, franken-php, franken-php-worker, nginx, road-runner.`
+  `The layer "yaml" requires a layer of the group "runtime"; select one of: angie, apache, franken-php, franken-php-worker, nginx, road-runner.`
 - The file is merged as a list: the lines of the selected layers follow the comment of the runtime layer, each after a
   blank line, and a line of your own stays. `add --layer=<name> --yes` takes one more and keeps the others;
   `remove yii2-framework/starter-runtime --layer=<name> --yes` takes its line out.
@@ -643,7 +673,7 @@ The layers build the image of the project on a published image of [`yii2-extensi
 `APP_IMAGE` passes to `docker/php/Dockerfile` as a build argument,
 `${APP_IMAGE:-ghcr.io/yii2-extensions/apache:8.5-debian-dev}`,
 `${APP_IMAGE:-ghcr.io/yii2-extensions/frankenphp:8.5-debian-dev}` or
-`${APP_IMAGE:-ghcr.io/yii2-extensions/road-runner:8.5-debian-dev}`, and the PHP-FPM service of `nginx`
+`${APP_IMAGE:-ghcr.io/yii2-extensions/road-runner:8.5-debian-dev}`, and the PHP-FPM service of `nginx` and `angie`
 `${APP_IMAGE:-ghcr.io/yii2-extensions/fpm:8.5-debian-dev}`: PHP 8.5, in the `dev` variant of the image, which has
 Composer, Xdebug and Node.js and the development settings of the image in place of `php.ini-development`. The images are
 public: Docker pulls them without an account on the first start, for `linux/amd64` and `linux/arm64`. Set `APP_IMAGE` in
@@ -651,7 +681,7 @@ public: Docker pulls them without an account on the first start, for `linux/amd6
 
 - **Rolling and frozen tags.** `8.5-debian-dev` is rebuilt every week from the latest release of the image, with the
   security fixes of PHP and Debian. The build pulls it only when it is missing, so a project keeps the build it has
-  until `docker compose build --pull` (and `docker compose pull web` for nginx under `nginx`). A tag with the release,
+  until `docker compose build --pull` (and `docker compose pull web` for `nginx` and `angie`). A tag with the release,
   such as `8.5-debian-dev-v3.0.0`, never changes: use it when every machine must run the same image. The tags and
   releases are listed in the [image documentation][image-tags]; PHP `8.3`, `8.4` and `8.6` and the variant `prod` have
   the same tags.
@@ -689,9 +719,10 @@ public: Docker pulls them without an account on the first start, for `linux/amd6
     connect at every request, and with no IDE listening each request waits the connection timeout, 200 ms.
   - A firewall of the host must let the containers reach port 9003; when it drops the connection, as `ufw` does by
     default, a request with the trigger waits the same 200 ms and no session starts.
-  - A request held on a breakpoint meets the time limit of the server: set `PHP_FPM_REQUEST_TIMEOUT: 0` under `apache`
-    and `nginx`, and `PHP_MAX_EXECUTION_TIME: 0` under the FrankenPHP layers, in the `environment` of
-    `compose.override.yaml`.
+  - A request held on a breakpoint meets the time limit of the server: set `PHP_FPM_REQUEST_TIMEOUT: 0` under `apache`,
+    `nginx` and `angie`, and `PHP_MAX_EXECUTION_TIME: 0` under the FrankenPHP layers, in the `environment` of
+    `compose.override.yaml`. Under `nginx` and `angie` the server block waits an hour for PHP-FPM
+    (`fastcgi_read_timeout 1h`), so that variable is the only limit.
 
 - **Home and Composer.** The layers run the image as `APP_UID:APP_GID`, which cannot write the home directories of the
   image; Composer, npm and npx run with `docker compose exec app` get the private home `/run/yii2/home/<uid>` from the
@@ -721,7 +752,7 @@ The classic layers and `franken-php-worker` answer the same way:
 | A file that exists under `public/`                                  | Served as it is.                                                                                                                                               |
 | Any other path, directories included                                | Sent to `public/index.php`; Yii answers, a 404 included. Under `apache`, an existing directory without an index file, such as `/assets/`, answers 403.         |
 | A hidden file or directory, such as `/.env` or `/assets/.gitignore` | 403. `/.well-known/` is not refused.                                                                                                                           |
-| A PHP file other than `/index.php`, such as `public/router.php`     | 403. Under nginx, a path after such a file name, as in `/router.php/x`, goes to the entry script.                                                              |
+| A PHP file other than `/index.php`, such as `public/router.php`     | 403. Under nginx and Angie, a path after such a file name, as in `/router.php/x`, goes to the entry script.                                                    |
 | `/.healthz`, the path of the health check                           | 204 from the server itself to the container; 403, as any hidden path, to every other client. Under `apache` the path is not answered: 403, as any hidden path. |
 
 Under `apache` the rules of the image also apply: a path that ends with `/` and is not a directory is redirected with
@@ -762,6 +793,7 @@ Every `compose.yaml` declares a health check, so `docker compose up --detach --w
 
 | Layer                               | Probe                                                                                                                                                                                                                                                   |
 | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `angie`                             | Service `web`: `wget` asks `http://127.0.0.1/.healthz`, answered with 204 by Angie. Service `app`: as under `nginx`.                                                                                                                                    |
 | `apache`                            | The `healthcheck` command of the image asks `http://127.0.0.1:${APACHE_HTTP_PORT}/__health`, which Apache answers to the container only, through PHP-FPM, with a script of the image, outside the access log; 403 to any other client.                  |
 | `franken-php`, `franken-php-worker` | The `healthcheck` command of the image asks `HEALTHCHECK_PATH` on `FRANKENPHP_HTTP_PORT`, by default `http://127.0.0.1:8080/.healthz`, which `Caddyfile` answers with 204 itself, without PHP, on the port that serves the application.                 |
 | `nginx`                             | Service `web`: `http://127.0.0.1/.healthz`, answered with 204 by nginx. Service `app`: the `healthcheck` command of the image asks PHP-FPM for its ping page over FastCGI on port 9000, as nginx talks to it, and fails unless a worker answers `pong`. |
@@ -782,8 +814,8 @@ Every `compose.yaml` declares a health check, so `docker compose up --detach --w
   worker is busy, so a container whose workers stay busy through three probes in a row turns unhealthy; the layer does
   not ask for it.
 - The published images ship the checks above; the layers keep them and set only the timings below, which replace the
-  image's (every 30 seconds, 5 seconds per probe, failures counted after 40 seconds). The `web` service of `nginx`
-  declares its own.
+  image's (every 30 seconds, 5 seconds per probe, failures counted after 40 seconds). The `web` services of `nginx` and
+  `angie` declare their own.
 - Timings, the same in every layer: the first probe runs one second after the start and then every second
   (`start_interval: 1s`) for up to 30 seconds (`start_period`), where failures do not count; afterwards every ten
   seconds (`interval`), with three failures in a row (`retries`) making the container unhealthy, and three seconds per
@@ -938,6 +970,7 @@ and keeps it otherwise (`Kept ".gitignore" (merged); it is yours now and no long
 entry too, unless you keep other settings in it.
 
 [psr-bridge]: https://github.com/yii2-extensions/psr-bridge
+[angie]: https://en.angie.software/
 [image]: https://github.com/yii2-extensions/docker-images
 [image-configuration]: https://github.com/yii2-extensions/docker-images/blob/main/docs/configuration.md
 [image-configuration-apache]: https://github.com/yii2-extensions/docker-images/blob/main/docs/php.md#php-settings

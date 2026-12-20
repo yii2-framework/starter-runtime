@@ -264,6 +264,7 @@ final class ManifestTest extends TestCase
         );
         self::assertSame(
             [
+                'angie',
                 'apache',
                 'franken-php',
                 'franken-php-worker',

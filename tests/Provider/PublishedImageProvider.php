@@ -31,6 +31,7 @@ final class PublishedImageProvider
     {
         return [
             ...self::composeFiles(),
+            'angie' => ['layers/angie/compose.yaml'],
             'nginx' => ['layers/nginx/compose.yaml'],
         ];
     }
@@ -41,6 +42,7 @@ final class PublishedImageProvider
     public static function settingLines(): array
     {
         return [
+            ...self::angieLines(),
             ...self::apacheLines(),
             ...self::dockerfileLines(),
             ...self::frankenPhpLines(),
@@ -60,6 +62,7 @@ final class PublishedImageProvider
     public static function variableFiles(): array
     {
         return [
+            'angie compose.yaml' => ['layers/angie/compose.yaml'],
             'apache compose.yaml' => ['layers/apache/compose.yaml'],
             'franken-php Caddyfile' => ['layers/franken-php/Caddyfile'],
             'franken-php compose.yaml' => ['layers/franken-php/compose.yaml'],
@@ -67,6 +70,57 @@ final class PublishedImageProvider
             'nginx compose.yaml' => ['layers/nginx/compose.yaml'],
             'road-runner .rr.yaml' => ['layers/road-runner/.rr.yaml'],
             'road-runner compose.yaml' => ['layers/road-runner/compose.yaml'],
+        ];
+    }
+
+    /**
+     * @return array<string, array{string, string}>
+     */
+    private static function angieLines(): array
+    {
+        $file = 'layers/angie/compose.yaml';
+
+        return [
+            'angie compose.yaml app build argument APP_IMAGE' => [
+                $file,
+                '        APP_IMAGE: "${APP_IMAGE:-ghcr.io/yii2-extensions/fpm:8.5-debian-dev}"',
+            ],
+            'angie compose.yaml environment PHP_DISPLAY_ERRORS' => [
+                $file,
+                '      PHP_DISPLAY_ERRORS: "${PHP_DISPLAY_ERRORS:-1}"',
+            ],
+            'angie compose.yaml environment SKIP_COMPOSER_INSTALL' => [
+                $file,
+                '      SKIP_COMPOSER_INSTALL: "${SKIP_COMPOSER_INSTALL:-true}"',
+            ],
+            'angie default.conf FastCGI read timeout' => [
+                'layers/angie/docker/angie/default.conf',
+                '        fastcgi_read_timeout 1h;',
+            ],
+            'angie default.conf other PHP files refused in any case' => [
+                'layers/angie/docker/angie/default.conf',
+                '    location ~* \.php$ {',
+            ],
+            'angie compose.yaml web depends on a healthy app' => [
+                $file,
+                '        condition: service_healthy',
+            ],
+            'angie compose.yaml web image' => [
+                $file,
+                '    image: "${WEB_IMAGE:-docker.angie.software/angie:minimal}"',
+            ],
+            'angie compose.yaml web mounts the server block' => [
+                $file,
+                '      - ./docker/angie/default.conf:/etc/angie/http.d/default.conf:ro',
+            ],
+            'angie compose.yaml web ports' => [
+                $file,
+                '      - "127.0.0.1:${APP_PORT:-8080}:80"',
+            ],
+            'angie compose.yaml web stop_signal' => [
+                $file,
+                '    stop_signal: SIGQUIT',
+            ],
         ];
     }
 
@@ -261,6 +315,14 @@ final class PublishedImageProvider
                 $file,
                 '      SKIP_COMPOSER_INSTALL: "${SKIP_COMPOSER_INSTALL:-true}"',
             ],
+            'nginx default.conf FastCGI read timeout' => [
+                'layers/nginx/docker/nginx/default.conf',
+                '        fastcgi_read_timeout 1h;',
+            ],
+            'nginx default.conf other PHP files refused in any case' => [
+                'layers/nginx/docker/nginx/default.conf',
+                '    location ~* \.php$ {',
+            ],
             'nginx compose.yaml web depends on a healthy app' => [
                 $file,
                 '        condition: service_healthy',
@@ -359,7 +421,7 @@ final class PublishedImageProvider
     {
         $lines = [];
 
-        foreach (['apache', 'franken-php', 'franken-php-worker', 'nginx', 'road-runner'] as $layer) {
+        foreach (['angie', 'apache', 'franken-php', 'franken-php-worker', 'nginx', 'road-runner'] as $layer) {
             $compose = "layers/{$layer}/compose.yaml";
             $mode = in_array($layer, ['franken-php-worker', 'road-runner'], true) ? 'off' : 'develop,debug';
 

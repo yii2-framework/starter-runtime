@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## 0.1.5 Under development
 
 - docs: update installation instructions for skills layer and version requirements.
+- feat: add the `angie` layer of the group `runtime`: Angie with PHP-FPM, run with Docker Compose.
 
 ## 0.1.4 December 20, 2026
 
