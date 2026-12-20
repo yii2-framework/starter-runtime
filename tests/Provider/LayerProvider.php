@@ -82,6 +82,11 @@ final class LayerProvider
         $requirements = self::requirements();
 
         return [
+            'angie' => [
+                'angie',
+                $files['angie'],
+                [],
+            ],
             'apache' => [
                 'apache',
                 $files['apache'],
@@ -183,6 +188,11 @@ final class LayerProvider
     public static function metadata(): array
     {
         return [
+            'angie' => [
+                'angie',
+                'Angie with PHP-FPM, run with Docker Compose.',
+                ['docker'],
+            ],
             'apache' => [
                 'apache',
                 'Apache with PHP-FPM, run with Docker Compose.',
@@ -274,11 +284,30 @@ final class LayerProvider
     {
         $files = self::layerFiles();
 
+        $angie = ['docker/angie/default.conf'];
         $apache = ['public/.htaccess'];
         $frankenPhp = ['Caddyfile'];
         $nginx = ['docker/nginx/default.conf'];
 
         return [
+            'angie to nginx' => [
+                'angie',
+                'nginx',
+                $angie,
+                $files['nginx'],
+            ],
+            'angie to road-runner' => [
+                'angie',
+                'road-runner',
+                $angie,
+                $files['road-runner'],
+            ],
+            'apache to angie' => [
+                'apache',
+                'angie',
+                $apache,
+                $files['angie'],
+            ],
             'apache to franken-php' => [
                 'apache',
                 'franken-php',
@@ -326,6 +355,12 @@ final class LayerProvider
                 'road-runner',
                 $frankenPhp,
                 $files['road-runner'],
+            ],
+            'nginx to angie' => [
+                'nginx',
+                'angie',
+                $nginx,
+                $files['angie'],
             ],
             'nginx to apache' => [
                 'nginx',
@@ -480,6 +515,7 @@ final class LayerProvider
 
     /**
      * @return array{
+     *     angie: array<string, string>,
      *     apache: array<string, string>,
      *     franken-php: array<string, string>,
      *     franken-php-worker: array<string, string>,
@@ -500,6 +536,11 @@ final class LayerProvider
         ];
 
         return [
+            'angie' => [
+                ...$shared,
+                'compose.yaml' => 'layers/angie/compose.yaml',
+                'docker/angie/default.conf' => 'layers/angie/docker/angie/default.conf',
+            ],
             'apache' => [
                 ...$shared,
                 'compose.yaml' => 'layers/apache/compose.yaml',
