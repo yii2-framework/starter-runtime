@@ -18,11 +18,11 @@ application created from [`yii2-framework/starter`][starter], and starts it.
   published image, `ghcr.io/yii2-extensions/apache`, `ghcr.io/yii2-extensions/fpm` (with `nginx:stable-alpine` from
   Docker Hub under `nginx`, and `docker.angie.software/angie:minimal` from the registry of Angie under `angie`),
   `ghcr.io/yii2-extensions/frankenphp` or `ghcr.io/yii2-extensions/road-runner`, from the GitHub Container Registry,
-  about 740, 610, 820 and 720 MB unpacked, without an account, and builds the image of the
-  project on it (see [Published images](#published-images)), so it needs the network once. The health checks of the
-  layers probe once a second while the container starts (`start_interval`), which needs both versions: Docker Engine
-  supports the setting from 25.0, Compose 2.24.0 is the first release that passes it to Docker, and Compose 2.24.0 to
-  5.0 refuse to create the containers on an older engine. See [Health checks](#health-checks).
+  about 740, 610, 820 and 720 MB unpacked, without an account, and builds the image of the project on it (see
+  [Published images](#published-images)), so it needs the network once. The health checks of the layers probe once a
+  second while the container starts (`start_interval`), which needs both versions: Docker Engine supports the setting
+  from 25.0, Compose 2.24.0 is the first release that passes it to Docker, and Compose 2.24.0 to 5.0 refuse to create
+  the containers on an older engine. See [Health checks](#health-checks).
 
 ## 1. Require the package
 
