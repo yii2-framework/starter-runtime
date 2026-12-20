@@ -611,9 +611,12 @@ place of the built-in list of the plugin, the installed packages of four organiz
 }
 ```
 
-Add it to an existing project, then let Composer install the plugin, which synchronizes at the end of the same run:
+Add it to an existing project, then let Composer install the plugin, which synchronizes at the end of the same run. The
+layer ships since version 0.1.4 of this package, so update it first; with an older one `add` answers
+`The provider has no layer "skills"`:
 
 ```bash
+composer update yii2-framework/starter-runtime
 vendor/bin/scaffold add yii2-framework/starter-runtime --layer=skills --yes
 composer update
 ```
@@ -625,6 +628,8 @@ composer update
   run `composer skills:update`. A trusted name that is not installed gives nothing and does no harm. The file is
   `preserve`: a release of this package never rewrites it, and `vendor/bin/scaffold status --exit-code` does not count
   your edit as drift.
+- A `skills.json` the project already has is kept as it is, with its `auto-sync` and its trusted packages. Review both
+  after adding the layer; with `auto-sync` set to `false`, run `composer skills:update` to synchronize.
 - `.agents/skills` and `.claude/skills` are generated, and the alias is a symbolic link to an absolute path of your
   machine, so both stay out of Git. Commit `skills.json`.
 - `vendor/bin/scaffold remove yii2-framework/starter-runtime --layer=skills --yes` takes back the two requirements, the

@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## 0.1.5 Under development
 
+- docs: update installation instructions for skills layer and version requirements.
+
 ## 0.1.4 December 20, 2026
 
 - feat: add the `skills` layer of the new group `ai`, which synchronizes agent skills with `llm/skills`.
