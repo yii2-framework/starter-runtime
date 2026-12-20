@@ -97,6 +97,10 @@ final class PublishedImageProvider
                 'layers/angie/docker/angie/default.conf',
                 '        fastcgi_read_timeout 1h;',
             ],
+            'angie default.conf other PHP files refused in any case' => [
+                'layers/angie/docker/angie/default.conf',
+                '    location ~* \.php$ {',
+            ],
             'angie compose.yaml web depends on a healthy app' => [
                 $file,
                 '        condition: service_healthy',
@@ -314,6 +318,10 @@ final class PublishedImageProvider
             'nginx default.conf FastCGI read timeout' => [
                 'layers/nginx/docker/nginx/default.conf',
                 '        fastcgi_read_timeout 1h;',
+            ],
+            'nginx default.conf other PHP files refused in any case' => [
+                'layers/nginx/docker/nginx/default.conf',
+                '    location ~* \.php$ {',
             ],
             'nginx compose.yaml web depends on a healthy app' => [
                 $file,
