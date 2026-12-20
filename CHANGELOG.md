@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## 0.1.5 Under development
+## 0.1.5 December 20, 2026
 
 - docs: update installation instructions for skills layer and version requirements.
 - feat: add the `angie` layer of the group `runtime`: Angie with PHP-FPM, run with Docker Compose.
