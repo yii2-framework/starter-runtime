@@ -17,6 +17,7 @@ use function array_values;
 use function dirname;
 use function escapeshellarg;
 use function exec;
+use function explode;
 use function file_get_contents;
 use function implode;
 use function is_array;
@@ -26,7 +27,7 @@ use const PHP_BINARY;
 
 /**
  * Tests for what `scaffold.json` and `composer.json` of the package declare beyond the files of each layer: the data
- * the installer reads, the Composer scripts every layer contributes, the files the package distributes, and the syntax
+ * the installer reads, what the layers contribute to `composer.json`, the files the package distributes, and the syntax
  * of the PHP files the layers ship.
  *
  * {@see LayerProvider} for test case data providers.
@@ -241,35 +242,13 @@ final class ManifestTest extends TestCase
                 'ide' => [
                     'summary' => 'The IDE that listens to Xdebug, configured for the project.',
                 ],
+                'ai' => [
+                    'summary' => 'Skills for coding agents, synchronized by Composer.',
+                ],
             ],
             Json::find(Json::decodeFile(dirname(__DIR__) . '/scaffold.json'), 'groups'),
             'Groups must be the documented ones.',
         );
-    }
-
-    public function testManifestRunsTheHostUserScriptAfterEveryInstallAndUpdate(): void
-    {
-        $manifest = Json::decodeFile(dirname(__DIR__) . '/scaffold.json');
-        $layers = Json::find($manifest, 'layers');
-
-        self::assertSame(
-            [
-                'scripts' => [
-                    'post-install-cmd' => ['@php docker/host-user.php'],
-                    'post-update-cmd' => ['@php docker/host-user.php'],
-                ],
-            ],
-            Json::find($manifest, 'composer'),
-            'Every layer must contribute the script to both events.',
-        );
-
-        foreach (is_array($layers) ? $layers : [] as $name => $layer) {
-            // a section of a layer replaces the section of the manifest with the same name.
-            self::assertNull(
-                is_array($layer) ? Json::find($layer, 'composer', 'scripts') : null,
-                "Layer '{$name}' must not replace the scripts of the manifest.",
-            );
-        }
     }
 
     public function testManifestShipsFilesOnlyThroughLayers(): void
@@ -279,9 +258,9 @@ final class ManifestTest extends TestCase
 
         // a `copy` of the manifest itself would let a project take the package without selecting a layer.
         self::assertSame(
-            ['composer', 'modes', 'merge', 'groups', 'layers'],
+            ['modes', 'merge', 'groups', 'layers'],
             array_keys($manifest),
-            "Manifest must hold only 'composer', 'modes', 'merge', 'groups' and 'layers'.",
+            "Manifest must hold only 'modes', 'merge', 'groups' and 'layers'.",
         );
         self::assertSame(
             [
@@ -297,6 +276,7 @@ final class ManifestTest extends TestCase
                 'xdebug-request',
                 'vscode',
                 'phpstorm',
+                'skills',
             ],
             is_array($layers) ? array_keys($layers) : null,
             'Layers must be the documented ones.',
@@ -317,6 +297,76 @@ final class ManifestTest extends TestCase
             0,
             $exitCode,
             'Syntax must be valid: ' . implode(' ', $output),
+        );
+    }
+
+    public function testRuntimeLayersRunTheHostUserScriptAfterEveryInstallAndUpdate(): void
+    {
+        $layers = Json::find(Json::decodeFile(dirname(__DIR__) . '/scaffold.json'), 'layers');
+        $runtime = LayerProvider::metadata();
+
+        foreach (is_array($layers) ? $layers : [] as $name => $layer) {
+            // `docker/host-user.php` ships only with a runtime layer, so `skills` alone must not run it.
+            self::assertSame(
+                isset($runtime[$name])
+                    ? [
+                        'post-install-cmd' => ['@php docker/host-user.php'],
+                        'post-update-cmd' => ['@php docker/host-user.php'],
+                    ]
+                    : null,
+                is_array($layer) ? Json::find($layer, 'composer', 'scripts') : null,
+                "Scripts of layer '{$name}' must match.",
+            );
+        }
+    }
+
+    public function testSkillsLayerContributesTheSynchronizerAndIgnoresWhatItWrites(): void
+    {
+        $manifest = Json::decodeFile(dirname(__DIR__) . '/scaffold.json');
+        $skills = Json::decodeFile(dirname(__DIR__) . '/layers/skills/skills.json');
+
+        self::assertSame(
+            [
+                'require-dev' => [
+                    'llm/skills' => '1.15.0',
+                    'yii2-extensions/skill' => '^0.1',
+                ],
+                'config' => [
+                    'allow-plugins' => ['llm/skills' => true],
+                ],
+            ],
+            Json::find($manifest, 'layers', 'skills', 'composer'),
+            'Contribution must require and allow the plugin.',
+        );
+        self::assertSame(
+            [
+                'target' => '.agents/skills',
+                'aliases' => ['.claude/skills'],
+                'auto-sync' => true,
+                'vendor-sources' => false,
+                'dependencies' => [
+                    'composer' => [
+                        'trusted-replace' => true,
+                        'trusted' => ['php-forge/*', 'ui-awesome/*', 'yii2-extensions/*', 'yii2-framework/*'],
+                    ],
+                ],
+            ],
+            $skills,
+            'Configuration of the synchronizer must match.',
+        );
+
+        $ignored = explode("\n", (string) file_get_contents(dirname(__DIR__) . '/layers/skills/stubs/gitignore'));
+
+        // the target and the alias are generated output; the alias is a link to an absolute path of the machine.
+        self::assertContains(
+            '/.agents/skills',
+            $ignored,
+            'Target must be ignored.',
+        );
+        self::assertContains(
+            '/.claude/skills',
+            $ignored,
+            'Alias must be ignored.',
         );
     }
 

@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## 0.1.4 Under development
 
+- feat: add the `skills` layer of the new group `ai`, which synchronizes agent skills with `llm/skills`.
+
 ## 0.1.3 December 19, 2026
 
 - feat: compress what the workers of the `road-runner` layer answer with the `compression` middleware of RoadRunner `3.5`.

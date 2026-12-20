@@ -45,17 +45,18 @@ file is skipped and reported by `vendor/bin/scaffold status`.
 
 The layers come in groups. A project takes one layer of `runtime`, the five servers, any number of `extensions`, the PHP
 extensions to build into the image (see [Extensions](#extensions)), at most one of `debug` (see
-[Debugging every request](#debugging-every-request)) and at most one of `ide` (see [IDE](#ide)), in one `add`:
+[Debugging every request](#debugging-every-request)), at most one of `ide` (see [IDE](#ide)) and at most one of `ai`
+(see [Agent skills](#agent-skills)), in one `add`:
 
 ```bash
 vendor/bin/scaffold add yii2-framework/starter-runtime --layer=nginx --layer=yaml --layer=soap --yes
 ```
 
-Every layer also appends `@php docker/host-user.php` to the `post-install-cmd` and `post-update-cmd` scripts of
-`composer.json`, after the scripts the project already lists there. The script writes your user and group ids into
-`.env`; see [The user PHP runs as](#the-user-php-runs-as). `add` never runs Composer, so run it once before the first
-start. For a classic layer, `apache`, `nginx` or `franken-php`, the update `add` asks for refreshes `composer.lock` and
-runs the script:
+Every runtime layer also appends `@php docker/host-user.php` to the `post-install-cmd` and `post-update-cmd` scripts of
+`composer.json`, after the scripts the project already lists there; the layers of the other groups add no script. The
+script writes your user and group ids into `.env`; see [The user PHP runs as](#the-user-php-runs-as). `add` never runs
+Composer, so run it once before the first start. For a classic layer, `apache`, `nginx` or `franken-php`, the update
+`add` asks for refreshes `composer.lock` and runs the script:
 
 ```bash
 composer update --lock
@@ -578,6 +579,59 @@ The layers of the group `ide` configure the IDE that listens to Xdebug on port 9
   file is not merged: add the server `app` with the mapping to `/app` under Settings, PHP, Servers.
 - Neither layer changes `.gitignore`: commit the files to share them, or ignore the directory.
 
+### Agent skills
+
+The layer `skills` of the group `ai` gives the application the agent skills of Yii and of the packages it installs,
+synchronized by the Composer plugin [`llm/skills`][llm-skills]. It needs no runtime layer, and the installer offers it
+already selected:
+
+| Destination                   | Mode       | Note                                                                    |
+| ----------------------------- | ---------- | ----------------------------------------------------------------------- |
+| `skills.json`                 | `preserve` | Configuration of the synchronizer; yours to edit once written.          |
+| `.gitignore`                  | `append`   | Adds `/.agents/skills` and `/.claude/skills`, under a comment.          |
+| `composer.json` `require-dev` |            | `llm/skills` `1.15.0` and [`yii2-extensions/skill`][skill] `^0.1`.      |
+| `composer.json` `config`      |            | `allow-plugins.llm/skills` `true`, so Composer runs the plugin unasked. |
+
+`skills.json` writes the skills into `.agents/skills`, links `.claude/skills` to it, synchronizes on every
+`composer install` and `composer update`, ignores the external sources that installed packages declare, and trusts, in
+place of the built-in list of the plugin, the installed packages of four organizations:
+
+```json
+{
+    "target": ".agents/skills",
+    "aliases": [".claude/skills"],
+    "auto-sync": true,
+    "vendor-sources": false,
+    "dependencies": {
+        "composer": {
+            "trusted-replace": true,
+            "trusted": ["php-forge/*", "ui-awesome/*", "yii2-extensions/*", "yii2-framework/*"]
+        }
+    }
+}
+```
+
+Add it to an existing project, then let Composer install the plugin, which synchronizes at the end of the same run:
+
+```bash
+vendor/bin/scaffold add yii2-framework/starter-runtime --layer=skills --yes
+composer update
+```
+
+- `composer skills:show` lists the skills of the trusted packages, by package, with their state;
+  `composer skills:update` synchronizes by hand. The automatic synchronization reports a failure without failing
+  Composer, while `composer skills:update` ends with an error code, so run that one in a build that must fail on it.
+- To take the skills of another package, add its name, or a pattern such as `acme/*`, to `trusted` in `skills.json` and
+  run `composer skills:update`. A trusted name that is not installed gives nothing and does no harm. The file is
+  `preserve`: a release of this package never rewrites it, and `vendor/bin/scaffold status --exit-code` does not count
+  your edit as drift.
+- `.agents/skills` and `.claude/skills` are generated, and the alias is a symbolic link to an absolute path of your
+  machine, so both stay out of Git. Commit `skills.json`.
+- `vendor/bin/scaffold remove yii2-framework/starter-runtime --layer=skills --yes` takes back the two requirements, the
+  plugin permission and the lines of `.gitignore`, and names the `composer update llm/skills yii2-extensions/skill` that
+  uninstalls them; `skills.json` becomes an orphan that `prune --force` deletes. Delete `.agents/skills` and
+  `.claude/skills` yourself.
+
 ## Published images
 
 The layers build the image of the project on a published image of [`yii2-extensions/docker-images`][image], which
@@ -795,7 +849,7 @@ components again for every request, and keeps `db` and `cache`; the configuratio
 ## Switching to another layer
 
 A project takes one runtime layer at a time, so a switch removes the package and adds it again, with the extension
-layers it takes:
+layers it takes, and `skills` when it takes it:
 
 ```bash
 docker compose down
@@ -884,6 +938,8 @@ entry too, unless you keep other settings in it.
 [image-configuration-apache]: https://github.com/yii2-extensions/docker-images/blob/main/docs/php.md#php-settings
 [image-extensions]: https://github.com/yii2-extensions/docker-images/blob/main/docs/extensions.md#optional-extensions
 [image-tags]: https://github.com/yii2-extensions/docker-images/blob/main/docs/tags.md#tags
+[llm-skills]: https://packagist.org/packages/llm/skills
 [road-runner-install]: https://github.com/yii2-extensions/road-runner/blob/main/docs/installation.md
 [scaffold]: https://github.com/php-forge/scaffold
+[skill]: https://packagist.org/packages/yii2-extensions/skill
 [starter]: https://github.com/yii2-framework/starter

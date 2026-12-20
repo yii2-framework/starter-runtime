@@ -1,0 +1,12 @@
+{
+    "target": ".agents/skills",
+    "aliases": [".claude/skills"],
+    "auto-sync": true,
+    "vendor-sources": false,
+    "dependencies": {
+        "composer": {
+            "trusted-replace": true,
+            "trusted": ["php-forge/*", "ui-awesome/*", "yii2-extensions/*", "yii2-framework/*"]
+        }
+    }
+}

@@ -43,6 +43,12 @@ project: `memcached`, `mongodb`, `soap` and `yaml`; and at most one of the group
 Xdebug connect to the IDE at every request, without a trigger; and at most one of the group `ide`: `vscode` or
 `phpstorm`, which configure the IDE to listen to Xdebug.
 
+The group `ai` holds one layer, `skills`, which needs no runtime layer: it requires the Composer plugin
+[`llm/skills`][llm-skills] and [`yii2-extensions/skill`][skill] in `require-dev` and writes a `skills.json` that trusts
+the packages of `php-forge`, `ui-awesome`, `yii2-extensions` and `yii2-framework`, so every Composer install and update
+synchronizes the agent skills of Yii and of the installed packages into `.agents/skills`, linked from `.claude/skills`.
+The installer offers it already selected.
+
 `scaffold.json` declares everything a layer brings, so nothing about it is written anywhere else. Every runtime layer:
 
 - extends the starter, so it is applied after the base application;
@@ -153,6 +159,8 @@ The hosted documentation covers Yii 22.0. If it does not match the installed rev
 [![License](https://img.shields.io/badge/License-BSD--3--Clause-brightgreen.svg?style=for-the-badge&logo=opensourceinitiative&logoColor=white&labelColor=555555)](LICENSE)
 
 [image]: https://github.com/yii2-extensions/docker-images
+[llm-skills]: https://packagist.org/packages/llm/skills
 [psr-bridge]: https://github.com/yii2-extensions/psr-bridge
 [scaffold]: https://github.com/php-forge/scaffold
+[skill]: https://packagist.org/packages/yii2-extensions/skill
 [starter]: https://github.com/yii2-framework/starter

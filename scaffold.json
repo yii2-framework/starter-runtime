@@ -1,10 +1,4 @@
 {
-    "composer": {
-        "scripts": {
-            "post-install-cmd": ["@php docker/host-user.php"],
-            "post-update-cmd": ["@php docker/host-user.php"]
-        }
-    },
     "modes": {
         ".gitignore": "append",
         "docker/php/extensions": "append",
@@ -27,6 +21,9 @@
         },
         "ide": {
             "summary": "The IDE that listens to Xdebug, configured for the project."
+        },
+        "ai": {
+            "summary": "Skills for coding agents, synchronized by Composer."
         }
     },
     "layers": {
@@ -46,7 +43,13 @@
                     "to": "public/.htaccess"
                 }
             ],
-            "extends": ["yii2-framework/starter"]
+            "extends": ["yii2-framework/starter"],
+            "composer": {
+                "scripts": {
+                    "post-install-cmd": ["@php docker/host-user.php"],
+                    "post-update-cmd": ["@php docker/host-user.php"]
+                }
+            }
         },
         "franken-php": {
             "summary": "FrankenPHP in classic mode, run with Docker Compose.",
@@ -64,7 +67,13 @@
                     "to": "compose.yaml"
                 }
             ],
-            "extends": ["yii2-framework/starter"]
+            "extends": ["yii2-framework/starter"],
+            "composer": {
+                "scripts": {
+                    "post-install-cmd": ["@php docker/host-user.php"],
+                    "post-update-cmd": ["@php docker/host-user.php"]
+                }
+            }
         },
         "franken-php-worker": {
             "summary": "FrankenPHP in worker mode, run with Docker Compose.",
@@ -95,6 +104,10 @@
                 "public/index.php": "replace"
             },
             "composer": {
+                "scripts": {
+                    "post-install-cmd": ["@php docker/host-user.php"],
+                    "post-update-cmd": ["@php docker/host-user.php"]
+                },
                 "require": {
                     "httpsoft/http-message": "^1.1",
                     "yii2-extensions/franken-php": "^0.5"
@@ -118,7 +131,13 @@
                     "to": "docker/nginx/default.conf"
                 }
             ],
-            "extends": ["yii2-framework/starter"]
+            "extends": ["yii2-framework/starter"],
+            "composer": {
+                "scripts": {
+                    "post-install-cmd": ["@php docker/host-user.php"],
+                    "post-update-cmd": ["@php docker/host-user.php"]
+                }
+            }
         },
         "road-runner": {
             "summary": "RoadRunner, run with Docker Compose.",
@@ -149,6 +168,10 @@
                 "public/index.php": "replace"
             },
             "composer": {
+                "scripts": {
+                    "post-install-cmd": ["@php docker/host-user.php"],
+                    "post-update-cmd": ["@php docker/host-user.php"]
+                },
                 "require": {
                     "httpsoft/http-message": "^1.1",
                     "yii2-extensions/road-runner": "^0.5"
@@ -241,6 +264,32 @@
             ],
             "modes": {
                 ".idea/php.xml": "preserve"
+            }
+        },
+        "skills": {
+            "summary": "Agent skills of Yii and of the installed packages.",
+            "group": "ai",
+            "recommended": true,
+            "copy": [
+                { "from": "layers/skills/skills.json", "to": "skills.json" },
+                {
+                    "from": "layers/skills/stubs/gitignore",
+                    "to": ".gitignore"
+                }
+            ],
+            "modes": {
+                "skills.json": "preserve"
+            },
+            "composer": {
+                "require-dev": {
+                    "llm/skills": "1.15.0",
+                    "yii2-extensions/skill": "^0.1"
+                },
+                "config": {
+                    "allow-plugins": {
+                        "llm/skills": true
+                    }
+                }
             }
         }
     }

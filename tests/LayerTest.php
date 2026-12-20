@@ -15,6 +15,7 @@ use function file_get_contents;
 use function implode;
 use function ksort;
 use function sort;
+use function str_replace;
 
 /**
  * Tests for the layers of `scaffold.json`, applied to a project built from `yii2-framework/starter` by the
@@ -264,7 +265,7 @@ final class LayerTest extends TestCase
         );
         self::assertStringContainsString(
             'The provider has no layer "tomcat". Available layers: apache, franken-php, franken-php-worker, nginx, '
-            . 'road-runner, memcached, mongodb, soap, yaml, xdebug-request, vscode, phpstorm.',
+            . 'road-runner, memcached, mongodb, soap, yaml, xdebug-request, vscode, phpstorm, skills.',
             $result->errorOutput,
             'Error must list the layers.',
         );
@@ -725,6 +726,182 @@ final class LayerTest extends TestCase
         );
     }
 
+    public function testRemovingTheSkillsLayerKeepsTheRuntimeLayer(): void
+    {
+        $project = ScaffoldProject::create('skills-remove');
+
+        self::assertSame(
+            0,
+            $project->run('add', ScaffoldProject::PACKAGE, '--layer=nginx', '--layer=skills', '--yes')->exitCode,
+            'Add must succeed.',
+        );
+
+        $removed = $project->run('remove', ScaffoldProject::PACKAGE, '--layer=skills', '--yes');
+
+        self::assertSame(
+            0,
+            $removed->exitCode,
+            'Remove must succeed.',
+        );
+        self::assertStringContainsString(
+            '[scaffold] composer.json no longer requires llm/skills, yii2-extensions/skill; run "composer update '
+            . 'llm/skills yii2-extensions/skill" so Composer uninstalls what nothing else requires.',
+            $removed->errorOutput,
+            'Closing line must name the update to run.',
+        );
+
+        $composer = $project->composerJson();
+
+        self::assertNull(
+            Json::find($composer, 'require-dev'),
+            "'require-dev' the layer created must go.",
+        );
+        self::assertNull(
+            Json::find($composer, 'config'),
+            "'config' the layer created must go.",
+        );
+        self::assertSame(
+            self::SCRIPTS,
+            Json::find($composer, 'scripts'),
+            'Scripts of the runtime layer must stay.',
+        );
+        self::assertSame(
+            "# environment of Docker Compose on this machine, written by docker/host-user.php\n.env\n",
+            $project->read('.gitignore'),
+            'Only the entry of the runtime layer must stay.',
+        );
+        self::assertSame(
+            ['skills.json'],
+            array_keys($project->filesWhere('status', 'orphan')),
+            "Orphan must be 'skills.json' only.",
+        );
+        self::assertSame(
+            0,
+            $project->run('prune', '--force')->exitCode,
+            'Prune must succeed.',
+        );
+        self::assertSame(
+            0,
+            $project->run('status', '--exit-code')->exitCode,
+            'Project must have no drift left.',
+        );
+    }
+
+    /**
+     * @param list<string> $layers
+     * @param array<string, list<string>>|null $scripts
+     */
+    #[DataProviderExternal(LayerProvider::class, 'skillsSelections')]
+    public function testSkillsLayerAppliesWithOrWithoutARuntimeLayer(
+        array $layers,
+        string $gitignore,
+        array|null $scripts,
+    ): void {
+        $project = ScaffoldProject::create('skills-' . implode('-', $layers));
+
+        $arguments = ['add', ScaffoldProject::PACKAGE];
+
+        foreach ($layers as $layer) {
+            $arguments[] = "--layer={$layer}";
+        }
+
+        $result = $project->run(...[...$arguments, '--yes']);
+
+        self::assertSame(
+            0,
+            $result->exitCode,
+            'Add must succeed.',
+        );
+        self::assertStringContainsString(
+            'composer.json requires new packages (llm/skills, yii2-extensions/skill); run "composer update" to install '
+            . 'them.',
+            $result->errorOutput,
+            'Add must ask for a Composer update.',
+        );
+        self::assertSame(
+            file_get_contents(dirname(__DIR__) . '/layers/skills/skills.json'),
+            $project->read('skills.json'),
+            "'skills.json' must hold 'layers/skills/skills.json'.",
+        );
+        self::assertSame(
+            [
+                'provider' => ScaffoldProject::PACKAGE,
+                'mode' => 'preserve',
+                'status' => 'synced',
+            ],
+            $project->files()['skills.json'] ?? null,
+            "'skills.json' must be synced in mode 'preserve'.",
+        );
+        self::assertSame(
+            $gitignore,
+            $project->read('.gitignore'),
+            'Entries of the selected layers must follow one another.',
+        );
+
+        $composer = $project->composerJson();
+
+        self::assertSame(
+            [
+                'llm/skills' => '1.15.0',
+                'yii2-extensions/skill' => '^0.1',
+            ],
+            Json::find($composer, 'require-dev'),
+            'Development requirements must be the documented ones.',
+        );
+        self::assertSame(
+            ['llm/skills' => true],
+            Json::find($composer, 'config', 'allow-plugins'),
+            'Plugin must be allowed.',
+        );
+        self::assertSame(
+            $scripts,
+            Json::find($composer, 'scripts'),
+            'Host user script must come only with a runtime layer.',
+        );
+        self::assertSame(
+            0,
+            $project->run('status', '--exit-code')->exitCode,
+            'Project must have no drift.',
+        );
+    }
+
+    public function testSkillsLayerKeepsTheTrustedPackagesTheProjectAdds(): void
+    {
+        $project = ScaffoldProject::create('skills-edited');
+
+        self::assertSame(
+            0,
+            $project->run('add', ScaffoldProject::PACKAGE, '--layer=skills', '--yes')->exitCode,
+            'Add must succeed.',
+        );
+
+        $edited = str_replace('"yii2-framework/*"', '"yii2-framework/*", "acme/*"', $project->read('skills.json'));
+
+        $project->write('skills.json', $edited);
+
+        self::assertSame(
+            0,
+            $project->run('sync')->exitCode,
+            'Sync must succeed.',
+        );
+        self::assertSame(
+            $edited,
+            $project->read('skills.json'),
+            'Edited file must stay byte for byte.',
+        );
+        self::assertSame(
+            'modified',
+            Json::find($project->files(), 'skills.json', 'status'),
+            "Edited file must be reported as 'modified'.",
+        );
+        // a `preserve` file is seeded once for the project to edit, so an edit is no drift.
+        self::assertSame(
+            0,
+            $project->run('status', '--exit-code')->exitCode,
+            'Edit must not count as drift.',
+        );
+    }
+
     /**
      * @param list<string> $takenBack
      * @param array<string, string> $requirements
@@ -895,7 +1072,7 @@ final class LayerTest extends TestCase
         );
         self::assertStringContainsString(
             'The provider ships its files through layers; select one of: apache, franken-php, franken-php-worker, '
-            . 'nginx, road-runner, memcached, mongodb, soap, yaml, xdebug-request, vscode, phpstorm.',
+            . 'nginx, road-runner, memcached, mongodb, soap, yaml, xdebug-request, vscode, phpstorm, skills.',
             $result->errorOutput,
             'Error must list the layers.',
         );
