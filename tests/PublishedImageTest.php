@@ -120,6 +120,29 @@ final class PublishedImageTest extends TestCase
     }
 
     #[DataProviderExternal(PublishedImageProvider::class, 'phpComposeFiles')]
+    public function testComposeFilePassesTheAddressOfThePublishedPort(string $file): void
+    {
+        self::assertContains(
+            '      APP_URL: "${APP_URL:-http://localhost:${APP_PORT:-8080}}"',
+            self::block(self::values($file), '    environment:'),
+            'Default address must follow the published port.',
+        );
+    }
+
+    #[DataProviderExternal(PublishedImageProvider::class, 'publishedPorts')]
+    public function testComposeFilePublishesThePortOnBothLoopbackAddresses(string $file, string $port): void
+    {
+        self::assertSame(
+            [
+                "      - \"127.0.0.1:\${APP_PORT:-8080}:{$port}\"",
+                "      - \"[::1]:\${APP_PORT:-8080}:{$port}\"",
+            ],
+            self::block(self::values($file), '    ports:'),
+            'Only the loopback addresses, IPv4 and IPv6, may publish the port.',
+        );
+    }
+
+    #[DataProviderExternal(PublishedImageProvider::class, 'phpComposeFiles')]
     public function testComposeFileStartsNoDebugSessionByItself(string $file): void
     {
         // Xdebug connects at every request while either variable is set, even empty.
@@ -136,10 +159,10 @@ final class PublishedImageTest extends TestCase
         // the comments describe the forms, so only the values count.
         $content = implode("\n", self::values($file));
 
-        // Compose and RoadRunner write `${NAME:-default}`, Caddy `{$NAME:default}`.
+        // Compose and RoadRunner write `${NAME:-default}`, Caddy `{$NAME:default}`; a default may hold a variable.
         $variables = preg_match_all('/\$\{|\{\$/', $content);
         $withDefault = preg_match_all(
-            '/\$\{[A-Z][A-Z0-9_]*:-[^${}]+\}|\{\$[A-Z][A-Z0-9_]*:[^${}]+\}/',
+            '/\$\{[A-Z][A-Z0-9_]*:-(?!\})|\{\$[A-Z][A-Z0-9_]*:(?!\})/',
             $content,
         );
 

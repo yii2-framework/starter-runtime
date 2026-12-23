@@ -88,21 +88,45 @@ docker compose up --detach --wait
 ```
 
 `--wait` returns once the health check of every container passes, about a second after the server answers, and fails
-when a container stops or turns unhealthy. The application then answers at `http://127.0.0.1:8080`.
+when a container stops or turns unhealthy. The application then answers at `http://localhost:8080`.
 `docker compose down` stops it.
 
 - The project is mounted in the container at `/app`, so a change to a file is served on the next request. Under a worker
   layer that holds for static files and views only; see [Working with a worker layer](#working-with-a-worker-layer).
-- The port is published on the loopback address of the host only, `127.0.0.1`: other machines of the network cannot
-  reach the application or its debugger. That holds from Docker Engine `28.0`; with Docker Engine `25` to `27` a machine
-  on the same network segment as the host can still reach a port published on the loopback address, so use `28.0` or
-  later on a network you do not trust. `APP_PORT` in `.env`, or in the environment, changes the port. To publish it
-  elsewhere, replace the list in `compose.override.yaml` with `ports: !override [...]`, which needs Compose `2.24.4` or
-  later (without the tag Compose adds the entries to the list instead), and read [Debugger](#debugger) first.
+- The port is published on the loopback addresses of the host only, `127.0.0.1` and `[::1]`: other machines of the
+  network cannot reach the application or its debugger. That holds from Docker Engine `28.0`; with Docker Engine `25` to
+  `27` a machine on the same network segment as the host can still reach a port published on the loopback address, so
+  use `28.0` or later on a network you do not trust. `APP_PORT` in `.env`, or in the environment, changes the port. To
+  publish it elsewhere, replace the list in `compose.override.yaml` with `ports: !override [...]`, which needs Compose
+  `2.24.4` or later (without the tag Compose adds the entries to the list instead), and read [Debugger](#debugger)
+  first.
 - PHP runs as the owner of the project, so it can write `runtime/` and `public/assets/`, and the files it creates there
   belong to you; see [The user PHP runs as](#the-user-php-runs-as).
 - Keep other changes in `compose.override.yaml`, which Compose merges into `compose.yaml` and no layer ships.
 - `docker compose exec app ./yii <command>` runs a console command inside the container.
+
+### The address of the application
+
+Open the application at `http://localhost:8080`, not at `http://127.0.0.1:8080`: a browser does not share the session
+between the two, and the links the application sends by mail use `localhost`.
+
+- `compose.yaml` passes `APP_URL` to PHP, `http://localhost:` with the port of `APP_PORT` by default, so a changed port
+  changes the links too. The accounts layer of [`yii2-framework/starter-extensions`][starter-extensions] starts its
+  confirmation and recovery links with it. Set `APP_URL` in `.env`, or in the environment, for another address, such as
+  `https://app.example.com` behind a proxy; set it too when `compose.override.yaml` replaces the `ports`.
+- `localhost` is `[::1]` or `127.0.0.1`, whichever a program tries first, so the port is published on both. When another
+  program holds it on either address, for example `php yii serve` of another project, `docker compose up` fails with
+  `failed to bind host port [::1]:8080/tcp: address already in use`: stop that program or change `APP_PORT`.
+- On a host with IPv6 turned off there is no `[::1]`, and `docker compose up` fails with
+  `cannot assign requested address`. Publish the IPv4 address alone in `compose.override.yaml`, on the service that
+  declares `ports` in `compose.yaml`: `app`, or `web` under `nginx` and `angie`, whose container port is 80:
+
+```yaml
+services:
+  app:
+    ports: !override
+      - "127.0.0.1:${APP_PORT:-8080}:8080"
+```
 
 ## The user PHP runs as
 
@@ -153,8 +177,8 @@ them behind:
 | `docker/xdebug.env`                | `append`  | Variables of Xdebug, a comment and no entry; see [Debugging every request](#debugging-every-request). |
 
 The `compose.yaml` of every layer builds the PHP service from `docker/php/Dockerfile`, runs PHP as `APP_UID:APP_GID`,
-sets `DEBUG_ROUTE_TABLE` in the PHP container, declares a [health check](#health-checks), and maps `APP_PORT` on
-`127.0.0.1` of the host to the port of the server.
+sets `DEBUG_ROUTE_TABLE` and [`APP_URL`](#the-address-of-the-application) in the PHP container, declares a
+[health check](#health-checks), and maps `APP_PORT` on `127.0.0.1` and `[::1]` of the host to the port of the server.
 
 ### `apache`
 
@@ -186,7 +210,8 @@ mod_rewrite, Apache answers 500 and its error log names the directive it does no
 | Variable                      | Default                                             | Image default | Read by                                                                                                                                                                                                                                                                           |
 | ----------------------------- | --------------------------------------------------- | ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `APP_IMAGE`                   | `ghcr.io/yii2-extensions/apache:8.5-debian-dev`     |               | `image` of `compose.yaml`; see [Published images](#published-images).                                                                                                                                                                                                             |
-| `APACHE_HTTP_PORT`            | `8080`                                              | `80`          | The port Apache listens on and the health check asks, the port of the other layers. The `ports` entry keeps port 8080 of the container: for another port, also replace it in `compose.override.yaml` with `ports: !override [...]`, which needs Compose `2.24.4` or later.        |
+| `APP_URL`                     | `http://localhost:` and `APP_PORT`                  |               | The application: the address its links start with. See [The address of the application](#the-address-of-the-application).                                                                                                                                                         |
+| `APACHE_HTTP_PORT`            | `8080`                                              | `80`          | The port Apache listens on and the health check asks, the port of the other layers. The `ports` entries keep port 8080 of the container: for another port, also replace them in `compose.override.yaml` with `ports: !override [...]`, which needs Compose `2.24.4` or later.     |
 | `APACHE_SSL_ENABLED`          | `false`                                             | `true`        | `true` also serves HTTPS on `APACHE_HTTPS_PORT` (443), with a self-signed certificate the image generates at every start, until you mount your own (`SSL_CERT_FILE`, `SSL_KEY_FILE`); publish that port in `compose.override.yaml` too. With `false` no certificate is generated. |
 | `APACHE_STATIC_CACHE_MAX_AGE` | `0`                                                 | `31536000`    | Seconds browsers may keep images, CSS and fonts without asking again. See [Cache of static files](#cache-of-static-files).                                                                                                                                                        |
 | `ENABLE_HEALTH_ENDPOINT`      | `false`                                             | `true`        | `true` answers `HEALTHCHECK_PATH`, `/health` by default, with a JSON document of the image before the application; with `false` the path reaches the application, as the `/health` route of the frontend layers of `starter-frontend` needs.                                      |
@@ -326,7 +351,7 @@ the official image. nginx starts once PHP-FPM answers its health check.
 | `docker/nginx/default.conf` | `replace` | Server block: root `/app/public`, the entry script to `app:9000` with a read timeout of an hour, refused paths, headers and the health route.                                                                                                                                                                       |
 
 The image brings PHP and its extensions, intl among them, and the PHP-FPM pool, which passes the environment of the
-container to PHP; the project holds no Dockerfile. `compose.yaml` passes `PHP_DISPLAY_ERRORS` (`1`),
+container to PHP; the project holds no Dockerfile. `compose.yaml` passes `APP_URL`, `PHP_DISPLAY_ERRORS` (`1`),
 `SKIP_COMPOSER_INSTALL` (`true`), `XDEBUG_MODE` (`develop,debug`), `XDEBUG_CONFIG` and `PHP_IDE_SERVER` to it, with the
 defaults and the reasons of [`apache`](#variables-of-apache); the PHP settings are those of
 [PHP settings of `apache`](#php-settings-of-apache). `WEB_IMAGE` names another nginx image or tag; the server block
@@ -451,17 +476,18 @@ defaults, and the entrypoint of the image always sets them, so the file agrees w
 nothing sets them, as with `frankenphp run` on the host. `compose.yaml` of both FrankenPHP layers passes these to the
 container, from `.env` or from the environment of `docker compose`:
 
-| Variable                                         | Default                                                                                                        | Read by                                                                                                                                                                                                                                      |
-| ------------------------------------------------ | -------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `APP_IMAGE`                                      | `ghcr.io/yii2-extensions/frankenphp:8.5-debian-dev`                                                            | `image` of `compose.yaml`; see [Published images](#published-images).                                                                                                                                                                        |
-| `FRANKENPHP_HTTP_PORT`                           | `8080`                                                                                                         | The site address of `Caddyfile` and the health check. The `ports` entry keeps port 8080 of the container: for another port, also replace it in `compose.override.yaml` with `ports: !override [...]`, which needs Compose `2.24.4` or later. |
-| `FRANKENPHP_MAX_REQUESTS`                        | `0`                                                                                                            | `max_requests`: the requests after which FrankenPHP restarts a PHP thread, a worker included; `0` never restarts one.                                                                                                                        |
-| `FRANKENPHP_ADMIN_ADDRESS`                       | `off`; `unix//tmp/frankenphp-admin.sock` under `franken-php-worker`                                            | `admin`: off, a Unix socket or a loopback `host:port` of the container.                                                                                                                                                                      |
-| `FRANKENPHP_STOP_TIMEOUT`                        | `7`                                                                                                            | The image: seconds a stop may take before the requests still running are cut; keep it below the 10-second stop timeout of Compose.                                                                                                           |
-| `HEALTHCHECK_PATH`                               | `/.healthz`                                                                                                    | The `@health` matcher of `Caddyfile` and the health check. See [Health checks](#health-checks).                                                                                                                                              |
-| `PHP_DISPLAY_ERRORS`                             | `1`                                                                                                            | PHP errors in the answer, as `php.ini-development` shows them; the image defaults to `0`.                                                                                                                                                    |
-| `SKIP_COMPOSER_INSTALL`                          | `true`                                                                                                         | The entrypoint of the image: `false` runs `composer install` in the container when `vendor/` is missing, with the scripts of the project.                                                                                                    |
-| `XDEBUG_MODE`, `XDEBUG_CONFIG`, `PHP_IDE_SERVER` | `develop,debug` (`off` under `franken-php-worker`), `client_host=host.docker.internal client_port=9003`, `app` | Xdebug, in the `dev` variant, as under [`apache`](#variables-of-apache); off under `franken-php-worker`, where step debugging applies to the boot of each worker only: `develop,debug` turns it on.                                          |
+| Variable                                         | Default                                                                                                        | Read by                                                                                                                                                                                                                                         |
+| ------------------------------------------------ | -------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `APP_IMAGE`                                      | `ghcr.io/yii2-extensions/frankenphp:8.5-debian-dev`                                                            | `image` of `compose.yaml`; see [Published images](#published-images).                                                                                                                                                                           |
+| `APP_URL`                                        | `http://localhost:` and `APP_PORT`                                                                             | The application: the address its links start with. See [The address of the application](#the-address-of-the-application).                                                                                                                       |
+| `FRANKENPHP_HTTP_PORT`                           | `8080`                                                                                                         | The site address of `Caddyfile` and the health check. The `ports` entries keep port 8080 of the container: for another port, also replace them in `compose.override.yaml` with `ports: !override [...]`, which needs Compose `2.24.4` or later. |
+| `FRANKENPHP_MAX_REQUESTS`                        | `0`                                                                                                            | `max_requests`: the requests after which FrankenPHP restarts a PHP thread, a worker included; `0` never restarts one.                                                                                                                           |
+| `FRANKENPHP_ADMIN_ADDRESS`                       | `off`; `unix//tmp/frankenphp-admin.sock` under `franken-php-worker`                                            | `admin`: off, a Unix socket or a loopback `host:port` of the container.                                                                                                                                                                         |
+| `FRANKENPHP_STOP_TIMEOUT`                        | `7`                                                                                                            | The image: seconds a stop may take before the requests still running are cut; keep it below the 10-second stop timeout of Compose.                                                                                                              |
+| `HEALTHCHECK_PATH`                               | `/.healthz`                                                                                                    | The `@health` matcher of `Caddyfile` and the health check. See [Health checks](#health-checks).                                                                                                                                                 |
+| `PHP_DISPLAY_ERRORS`                             | `1`                                                                                                            | PHP errors in the answer, as `php.ini-development` shows them; the image defaults to `0`.                                                                                                                                                       |
+| `SKIP_COMPOSER_INSTALL`                          | `true`                                                                                                         | The entrypoint of the image: `false` runs `composer install` in the container when `vendor/` is missing, with the scripts of the project.                                                                                                       |
+| `XDEBUG_MODE`, `XDEBUG_CONFIG`, `PHP_IDE_SERVER` | `develop,debug` (`off` under `franken-php-worker`), `client_host=host.docker.internal client_port=9003`, `app` | Xdebug, in the `dev` variant, as under [`apache`](#variables-of-apache); off under `franken-php-worker`, where step debugging applies to the boot of each worker only: `develop,debug` turns it on.                                             |
 
 `franken-php-worker` also sets `FRANKENPHP_MODE=worker`, which `Caddyfile` reads to import the worker; `franken-php`
 leaves the default, `classic`. `FRANKENPHP_WORKER_COUNT` and `APP_PUBLIC_DIR` are not passed: the image sets two workers
@@ -527,7 +553,8 @@ of the image reads the same two RoadRunner reads for the status plugin, so a cha
 | Variable                                         | Default                                                           | Read by                                                                                                                                                                                                                                                                                                                                           |
 | ------------------------------------------------ | ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `APP_IMAGE`                                      | `ghcr.io/yii2-extensions/road-runner:8.5-debian-dev`              | `image` of `compose.yaml`; see [Published images](#published-images).                                                                                                                                                                                                                                                                             |
-| `ROADRUNNER_HTTP_ADDRESS`                        | `0.0.0.0:8080`                                                    | `http.address`. The `ports` entry keeps port 8080 of the container: for another port, also replace it in `compose.override.yaml` with `ports: !override [...]`, which needs Compose `2.24.4` or later.                                                                                                                                            |
+| `APP_URL`                                        | `http://localhost:` and `APP_PORT`                                | The application: the address its links start with. See [The address of the application](#the-address-of-the-application).                                                                                                                                                                                                                         |
+| `ROADRUNNER_HTTP_ADDRESS`                        | `0.0.0.0:8080`                                                    | `http.address`. The `ports` entries keep port 8080 of the container: for another port, also replace them in `compose.override.yaml` with `ports: !override [...]`, which needs Compose `2.24.4` or later.                                                                                                                                         |
 | `ROADRUNNER_STATUS_ADDRESS`                      | `127.0.0.1:2114`                                                  | `status.address` and the health check, which asks a wildcard host such as `0.0.0.0` on loopback.                                                                                                                                                                                                                                                  |
 | `ROADRUNNER_RPC_ADDRESS`                         | `tcp://127.0.0.1:6001`                                            | `rpc.listen`, which the workers, `rr reset` and `rr workers` use.                                                                                                                                                                                                                                                                                 |
 | `ROADRUNNER_GRACE_PERIOD`                        | `5`                                                               | `endure.grace_period`, in seconds. A request in flight still gets its answer when it takes longer, and RoadRunner then exits with `1`; keep it below the 10-second stop timeout.                                                                                                                                                                  |
@@ -837,7 +864,7 @@ table that `DEBUG_ROUTE_TABLE` names, `/proc/net/route` in the container:
 - Outside the container, where `compose.yaml` does not set `DEBUG_ROUTE_TABLE`, the file adds nothing.
 - Under a worker layer each worker reads the address once, when it starts.
 - Another container on the same network comes from its own address and is refused, and with the port published on
-  `127.0.0.1` no other machine reaches the debugger from Docker Engine `28.0`; before that release a machine on the same
+  loopback no other machine reaches the debugger from Docker Engine `28.0`; before that release a machine on the same
   network segment as the host can reach the published port, and its request may arrive from the gateway too. With the
   port published on another address, a request of another machine may also arrive from the gateway, depending on how
   Docker forwards it on that platform: keep the loopback binding while `YII_ENV` is `dev`.
@@ -981,3 +1008,4 @@ entry too, unless you keep other settings in it.
 [scaffold]: https://github.com/php-forge/scaffold
 [skill]: https://packagist.org/packages/yii2-extensions/skill
 [starter]: https://github.com/yii2-framework/starter
+[starter-extensions]: https://github.com/yii2-framework/starter-extensions
