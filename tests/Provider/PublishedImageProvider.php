@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace yii2\framework\starter\runtime\tests\Provider;
 
 use yii2\framework\starter\runtime\tests\PublishedImageTest;
+
 use function in_array;
 
 /**
