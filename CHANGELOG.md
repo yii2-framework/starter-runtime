@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## 0.1.6 Under development
 
+- feat: publish the port on both loopback addresses and pass `APP_URL`, by default `http://localhost:<APP_PORT>`, to PHP in every runtime layer.
+
 ## 0.1.5 December 20, 2026
 
 - docs: update installation instructions for skills layer and version requirements.

@@ -6,6 +6,8 @@ namespace yii2\framework\starter\runtime\tests\Provider;
 
 use yii2\framework\starter\runtime\tests\PublishedImageTest;
 
+use function in_array;
+
 /**
  * Data provider for {@see PublishedImageTest} test cases.
  */
@@ -33,6 +35,39 @@ final class PublishedImageProvider
             ...self::composeFiles(),
             'angie' => ['layers/angie/compose.yaml'],
             'nginx' => ['layers/nginx/compose.yaml'],
+        ];
+    }
+
+    /**
+     * @return array<string, array{string, string}>
+     */
+    public static function publishedPorts(): array
+    {
+        return [
+            'angie' => [
+                'layers/angie/compose.yaml',
+                '80',
+            ],
+            'apache' => [
+                'layers/apache/compose.yaml',
+                '8080',
+            ],
+            'franken-php' => [
+                'layers/franken-php/compose.yaml',
+                '8080',
+            ],
+            'franken-php-worker' => [
+                'layers/franken-php-worker/compose.yaml',
+                '8080',
+            ],
+            'nginx' => [
+                'layers/nginx/compose.yaml',
+                '80',
+            ],
+            'road-runner' => [
+                'layers/road-runner/compose.yaml',
+                '8080',
+            ],
         ];
     }
 
@@ -113,10 +148,6 @@ final class PublishedImageProvider
                 $file,
                 '      - ./docker/angie/default.conf:/etc/angie/http.d/default.conf:ro',
             ],
-            'angie compose.yaml web ports' => [
-                $file,
-                '      - "127.0.0.1:${APP_PORT:-8080}:80"',
-            ],
             'angie compose.yaml web stop_signal' => [
                 $file,
                 '    stop_signal: SIGQUIT',
@@ -167,10 +198,6 @@ final class PublishedImageProvider
             'apache compose.yaml build argument APP_IMAGE' => [
                 $file,
                 '        APP_IMAGE: "${APP_IMAGE:-ghcr.io/yii2-extensions/apache:8.5-debian-dev}"',
-            ],
-            'apache compose.yaml ports' => [
-                $file,
-                '      - "127.0.0.1:${APP_PORT:-8080}:8080"',
             ],
         ];
     }
@@ -286,10 +313,6 @@ final class PublishedImageProvider
                 $compose,
                 '        APP_IMAGE: "${APP_IMAGE:-ghcr.io/yii2-extensions/frankenphp:8.5-debian-dev}"',
             ];
-            $lines["{$layer} compose.yaml ports"] = [
-                $compose,
-                '      - "127.0.0.1:${APP_PORT:-8080}:8080"',
-            ];
         }
 
         return $lines;
@@ -330,10 +353,6 @@ final class PublishedImageProvider
             'nginx compose.yaml web image' => [
                 $file,
                 '    image: "${WEB_IMAGE:-nginx:stable-alpine}"',
-            ],
-            'nginx compose.yaml web ports' => [
-                $file,
-                '      - "127.0.0.1:${APP_PORT:-8080}:80"',
             ],
         ];
     }

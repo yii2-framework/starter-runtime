@@ -53,9 +53,9 @@ The installer offers it already selected.
 `scaffold.json` declares everything a layer brings, so nothing about it is written anywhere else. Every runtime layer:
 
 - extends the starter, so it is applied after the base application;
-- writes the server configuration and a `compose.yaml` that serves the application at `http://127.0.0.1:8080`, published
-  on the loopback address of the host only, with the project mounted in the container, in an image built on a published
-  image of [`docker-images`][image] that `APP_IMAGE` can replace: `ghcr.io/yii2-extensions/apache`,
+- writes the server configuration and a `compose.yaml` that serves the application at `http://localhost:8080`, published
+  on the loopback addresses of the host only, with the project mounted in the container, in an image built on a
+  published image of [`docker-images`][image] that `APP_IMAGE` can replace: `ghcr.io/yii2-extensions/apache`,
   `ghcr.io/yii2-extensions/frankenphp` for both FrankenPHP layers, `ghcr.io/yii2-extensions/road-runner`, and
   `ghcr.io/yii2-extensions/fpm` behind the official nginx image under `nginx` and the official Angie image under
   `angie`;
@@ -94,7 +94,7 @@ composer update --lock                                                        # 
 docker compose up --detach --wait
 ```
 
-The application answers at `http://127.0.0.1:8080`. Replace `nginx` with `apache`, `angie` or `franken-php` for another
+The application answers at `http://localhost:8080`. Replace `nginx` with `apache`, `angie` or `franken-php` for another
 server, and add `--layer=yaml` and the other extensions you need to the same `add`. A worker layer also needs its
 Composer packages before the start, and the same `composer update` writes `.env`:
 
