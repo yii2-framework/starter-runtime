@@ -2,23 +2,18 @@
 
 declare(strict_types=1);
 
-// Shipped by every layer of `yii2-framework/starter-runtime`: `config/web.php` merges this array into the `modules`
-// section, and drops the debugger outside `dev`.
-//
-// A request to the port Docker publishes reaches the container from the default gateway of the container network, not
-// from `127.0.0.1`, so the debugger would refuse it. `compose.yaml` sets `DEBUG_ROUTE_TABLE` in the container to the
-// route table of the kernel; this file then allows loopback and that one gateway, read when the configuration loads.
-// A missing, unreadable or unparsable table leaves loopback only, never a wider range. Without the variable, as on the
-// host, the file adds nothing.
-//
-// This file is the only one that sets `allowedIPs`: `config/web.php` merges the fragments with
-// `array_replace_recursive()`, which replaces list items by position, so a second file that sets it mixes both lists.
-// To allow another address, add it here.
+use yii\debug\Module;
+
+// Shipped by every runtime layer of `yii2-framework/starter-runtime`: lets the debugger answer the default gateway of
+// the container network, where the requests to the published port come from. Another file declares the module.
 return (static function (string|false $routeTable): array {
-    if ($routeTable === false || $routeTable === '') {
+    // `compose.yaml` sets the variable in the container only. Without the debugger, options for a module that has no
+    // class would make Yii throw when something asks for it.
+    if (!class_exists(Module::class) || $routeTable === false || $routeTable === '') {
         return [];
     }
 
+    // a table that is missing, unreadable or malformed leaves loopback only, never a wider range.
     $gateway = null;
     $lowestMetric = PHP_INT_MAX;
     $lines = is_file($routeTable) && is_readable($routeTable) ? file($routeTable, FILE_IGNORE_NEW_LINES) : false;
@@ -45,9 +40,12 @@ return (static function (string|false $routeTable): array {
         $gateway = inet_ntop(pack('L', (int) hexdec($route[1])));
     }
 
+    // lists append under `ArrayHelper::merge()`: an `allowedIPs` of another file adds addresses and removes none.
     return [
-        'debug' => [
-            'allowedIPs' => is_string($gateway) ? ['127.0.0.1', '::1', $gateway] : ['127.0.0.1', '::1'],
+        'modules' => [
+            'debug' => [
+                'allowedIPs' => is_string($gateway) ? ['127.0.0.1', '::1', $gateway] : ['127.0.0.1', '::1'],
+            ],
         ],
     ];
 })(getenv('DEBUG_ROUTE_TABLE'));

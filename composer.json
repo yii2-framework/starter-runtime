@@ -28,7 +28,7 @@
     "prefer-stable": true,
     "require": {
         "php": ">=8.3",
-        "yii2-framework/starter": "^0.1"
+        "yii2-framework/starter": "^0.2"
     },
     "require-dev": {
         "httpsoft/http-message": "^1.1",
@@ -38,6 +38,7 @@
         "phpstan/phpstan-phpunit": "^2.0",
         "phpstan/phpstan-strict-rules": "^2.0.3",
         "phpunit/phpunit": "^12.5",
+        "yii2-extensions/debug": "^0.3",
         "yii2-extensions/franken-php": "^0.5",
         "yii2-extensions/road-runner": "^0.5"
     },

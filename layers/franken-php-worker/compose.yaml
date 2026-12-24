@@ -29,8 +29,8 @@ services:
       - path: docker/xdebug.env
         required: false
     environment:
-      # `config/modules/debug-runtime.php` lets the debugger answer the default gateway it reads from this route table,
-      # the address the requests to the published port come from; each worker reads it once, when it starts.
+      # `config/extensions/debug-runtime.php` lets the debugger, if installed, answer the default gateway of this
+      # route table, the address the requests to the published port come from; each worker reads it once, at its start.
       DEBUG_ROUTE_TABLE: /proc/net/route
       # the address people open, for the links the application sends by mail; `.env` can name a public `https` one.
       APP_URL: "${APP_URL:-http://localhost:${APP_PORT:-8080}}"

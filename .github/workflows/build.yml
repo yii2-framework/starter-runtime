@@ -21,7 +21,6 @@ jobs:
     with:
       # the package ships no library code, so there is no coverage to measure or upload.
       coverage-driver: none
-      # intl is required by yii2-extensions/debug, which the starter requires; sockets by yii2-extensions/road-runner,
-      # a development requirement for the analysis of the road-runner layer.
+      # two development requirements need them: intl, yii2-extensions/debug; sockets, yii2-extensions/road-runner.
       extensions: intl, sockets
       ignore-platform-reqs-php-version: "[8.6]"

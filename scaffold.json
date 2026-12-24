@@ -115,8 +115,8 @@
                     "to": "compose.yaml"
                 },
                 {
-                    "from": "layers/franken-php-worker/config/container/runtime.php",
-                    "to": "config/container/runtime.php"
+                    "from": "layers/franken-php-worker/config/extensions/runtime.php",
+                    "to": "config/extensions/runtime.php"
                 },
                 {
                     "from": "layers/franken-php-worker/public/index.php",
@@ -179,8 +179,8 @@
                     "to": "compose.yaml"
                 },
                 {
-                    "from": "layers/road-runner/config/container/runtime.php",
-                    "to": "config/container/runtime.php"
+                    "from": "layers/road-runner/config/extensions/runtime.php",
+                    "to": "config/extensions/runtime.php"
                 },
                 {
                     "from": "layers/road-runner/public/index.php",
