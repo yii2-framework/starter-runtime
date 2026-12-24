@@ -159,8 +159,12 @@ final class PublishedImageTest extends TestCase
         // the comments describe the forms, so only the values count.
         $content = implode("\n", self::values($file));
 
-        // Compose and RoadRunner write `${NAME:-default}`, Caddy `{$NAME:default}`; a default may hold a variable.
-        $variables = preg_match_all('/\$\{|\{\$/', $content);
+        // Compose and RoadRunner write `${NAME:-default}`, Caddy `{$NAME:default}`; a default may hold a variable. A
+        // bare `$NAME` counts as a variable too, and has no default.
+        $variables = preg_match_all(
+            '/\$\{|\{\$|(?<!\{)\$[A-Za-z_]/',
+            $content,
+        );
         $withDefault = preg_match_all(
             '/\$\{[A-Z][A-Z0-9_]*:-(?!\})|\{\$[A-Z][A-Z0-9_]*:(?!\})/',
             $content,
