@@ -10,6 +10,8 @@ use function array_diff_key;
 use function array_filter;
 use function array_values;
 use function copy;
+use function define;
+use function defined;
 use function dirname;
 use function fclose;
 use function file_get_contents;
@@ -84,7 +86,7 @@ final readonly class ScaffoldProject
             'versions' => [
                 self::STARTER => [
                     'install_path' => "{$repository}/vendor/" . self::STARTER,
-                    'pretty_version' => '0.1.x-dev',
+                    'pretty_version' => '0.2.x-dev',
                 ],
                 self::PACKAGE => [
                     'install_path' => $project->path($package),
@@ -236,6 +238,33 @@ final readonly class ScaffoldProject
     public static function starterFile(string $file): string
     {
         return self::contents(dirname(__DIR__, 2) . '/vendor/' . self::STARTER . "/{$file}");
+    }
+
+    /**
+     * Returns what `config/web.php` of the starter returns in the project, with the files of `config/extensions` merged.
+     *
+     * @throws RuntimeException if the file does not return an array.
+     *
+     * @return array<mixed>
+     */
+    public function webConfiguration(): array
+    {
+        // `config/web.php` refuses an empty cookie validation key, which the installer generates in a real project.
+        $this->write('config/params.php', "<?php\n\nreturn ['cookieValidationKey' => 'test'];\n");
+
+        // the entry script defines both; nothing else in the suite does.
+        defined('YII_ENV') || define('YII_ENV', 'dev');
+        defined('YII_DEBUG') || define('YII_DEBUG', true);
+
+        $config = require $this->path('config/web.php');
+
+        if (!is_array($config)) {
+            throw new RuntimeException(
+                "'config/web.php' must return an array.",
+            );
+        }
+
+        return $config;
     }
 
     /**

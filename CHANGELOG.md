@@ -5,9 +5,10 @@ All notable changes to this project will be documented in this file.
 The format is based on [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## 0.1.6 Under development
+## 0.2.0 Under development
 
 - feat: publish the port on both loopback addresses and pass `APP_URL`, by default `http://localhost:<APP_PORT>`, to PHP in every runtime layer.
+- feat!: move the layer configuration to `config/extensions`, which needs `yii2-framework/starter` `^0.2`; the debugger is optional.
 
 ## 0.1.5 December 20, 2026
 

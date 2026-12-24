@@ -65,8 +65,9 @@ The installer offers it already selected.
   `docker compose up --detach --wait` returns once the application can be opened;
 - runs PHP as the owner of the project: `docker/host-user.php`, which Composer runs after every install and update,
   writes the user and group ids into `.env`, where Compose reads them, and the layer appends `.env` to `.gitignore`;
-- lets the debugger of the starter answer the host: `config/modules/debug-runtime.php` allows loopback and the default
-  gateway of the container network, the address Docker forwards the requests from, and nothing wider;
+- lets the debugger, in a project that has [`yii2-extensions/debug`][debug], answer the host:
+  `config/extensions/debug-runtime.php` allows loopback and the default gateway of the container network, the address
+  Docker forwards the requests from, and nothing wider;
 - serves the files under `public/`, sends every other request to the application, refuses hidden files and every other
   PHP file, and adds the `X-Content-Type-Options`, `X-Frame-Options` and `Referrer-Policy` headers. Under `apache` the
   image adds its own rules and headers; under `road-runner` the application answers a refused path with its 404 page,
@@ -77,26 +78,27 @@ running the starter's `public/index.php` unchanged, one PHP request per HTTP req
 
 The worker layers, `franken-php-worker` and `road-runner`, keep the application in memory and answer request after
 request with it, through [`yii2-extensions/psr-bridge`][psr-bridge]. Each one ships its own `public/index.php` over the
-starter's, binds the PSR-17 factories in `config/container/runtime.php`, an extension point of the starter, and adds its
-runtime package and `httpsoft/http-message` to the `require` section of the project, so `composer update` follows the
-`add`.
+starter's, binds the PSR-17 factories in `config/extensions/runtime.php`, an extension point of the starter, and adds
+its runtime package and `httpsoft/http-message` to the `require` section of the project, so `composer update` follows
+the `add`.
 
 ## Quick start
 
-Start from an application created with `yii2-framework/starter`, which requires `php-forge/scaffold` `^0.7.2`, then add
-a layer and start it:
+Start from an application created with `yii2-framework/starter` `^0.2`, which requires `php-forge/scaffold` `^0.7.2`,
+then add a layer and start it:
 
 ```bash
-composer require yii2-framework/starter-runtime:^0.1
+composer require yii2-framework/starter-runtime:^0.2
 vendor/bin/scaffold add yii2-framework/starter-runtime --layer=nginx          # shows the plan
 vendor/bin/scaffold add yii2-framework/starter-runtime --layer=nginx --yes    # applies it and writes the files
 composer update --lock                                                        # writes your ids into .env
 docker compose up --detach --wait
 ```
 
-The application answers at `http://localhost:8080`. Replace `nginx` with `apache`, `angie` or `franken-php` for another
-server, and add `--layer=yaml` and the other extensions you need to the same `add`. A worker layer also needs its
-Composer packages before the start, and the same `composer update` writes `.env`:
+The application answers at `http://localhost:8080`; its pages need the views of a frontend layer, such as one of
+[`starter-frontend`][starter-frontend]. Replace `nginx` with `apache`, `angie` or `franken-php` for another server, and
+add `--layer=yaml` and the other extensions you need to the same `add`. A worker layer also needs its Composer packages
+before the start, and the same `composer update` writes `.env`:
 
 ```bash
 vendor/bin/scaffold add yii2-framework/starter-runtime --layer=franken-php-worker --yes    # or road-runner
@@ -160,9 +162,11 @@ The hosted documentation covers Yii 22.0. If it does not match the installed rev
 
 [![License](https://img.shields.io/badge/License-BSD--3--Clause-brightgreen.svg?style=for-the-badge&logo=opensourceinitiative&logoColor=white&labelColor=555555)](LICENSE)
 
+[debug]: https://github.com/yii2-extensions/debug
 [image]: https://github.com/yii2-extensions/docker-images
 [llm-skills]: https://packagist.org/packages/llm/skills
 [psr-bridge]: https://github.com/yii2-extensions/psr-bridge
 [scaffold]: https://github.com/php-forge/scaffold
 [skill]: https://packagist.org/packages/yii2-extensions/skill
 [starter]: https://github.com/yii2-framework/starter
+[starter-frontend]: https://github.com/yii2-framework/starter-frontend

@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace yii2\framework\starter\runtime\tests;
 
-use PHPUnit\Framework\Attributes\DataProviderExternal;
+use HttpSoft\Message\ServerRequestFactory;
+use PHPUnit\Framework\Attributes\{DataProviderExternal, TestWith};
 use PHPUnit\Framework\TestCase;
+use Psr\Http\Message\ServerRequestFactoryInterface;
 use yii2\framework\starter\runtime\tests\Provider\LayerProvider;
 use yii2\framework\starter\runtime\tests\Support\{Json, ScaffoldProject};
 
@@ -899,6 +901,31 @@ final class LayerTest extends TestCase
             0,
             $project->run('status', '--exit-code')->exitCode,
             'Edit must not count as drift.',
+        );
+    }
+
+    #[TestWith(['franken-php-worker'], 'franken-php-worker')]
+    #[TestWith(['road-runner'], 'road-runner')]
+    public function testStarterConfigurationGainsTheContainerDefinitionsOfAWorkerLayer(string $layer): void
+    {
+        $project = ScaffoldProject::create("container-{$layer}");
+
+        self::assertSame(
+            0,
+            $project->run('add', ScaffoldProject::PACKAGE, "--layer={$layer}", '--yes')->exitCode,
+            'Add must succeed.',
+        );
+
+        $config = $project->webConfiguration();
+
+        self::assertSame(
+            ServerRequestFactory::class,
+            Json::find($config, 'container', 'definitions', ServerRequestFactoryInterface::class),
+            'PSR-17 factories must be bound.',
+        );
+        self::assertNotNull(
+            Json::find($config, 'container', 'definitions', 'app\usecases\shared\view\ViewRendererInterface'),
+            'Definitions of the starter must stay.',
         );
     }
 

@@ -347,7 +347,7 @@ final class LayerProvider
             'franken-php-worker to franken-php' => [
                 'franken-php-worker',
                 'franken-php',
-                ['config/container/runtime.php'],
+                ['config/extensions/runtime.php'],
                 $files['franken-php'],
             ],
             'franken-php-worker to road-runner' => [
@@ -391,7 +391,7 @@ final class LayerProvider
                 'nginx',
                 [
                     '.rr.yaml',
-                    'config/container/runtime.php',
+                    'config/extensions/runtime.php',
                 ],
                 $files['nginx'],
             ],
@@ -458,8 +458,8 @@ final class LayerProvider
                     '.gitignore',
                     'Caddyfile',
                     'compose.yaml',
-                    'config/container/runtime.php',
-                    'config/modules/debug-runtime.php',
+                    'config/extensions/debug-runtime.php',
+                    'config/extensions/runtime.php',
                     'docker/host-user.php',
                     'docker/php/Dockerfile',
                     'docker/php/extensions',
@@ -473,8 +473,8 @@ final class LayerProvider
                     '.gitignore',
                     '.rr.yaml',
                     'compose.yaml',
-                    'config/container/runtime.php',
-                    'config/modules/debug-runtime.php',
+                    'config/extensions/debug-runtime.php',
+                    'config/extensions/runtime.php',
                     'docker/host-user.php',
                     'docker/php/Dockerfile',
                     'docker/php/extensions',
@@ -528,7 +528,7 @@ final class LayerProvider
         // every layer copies `layers/shared/project` into the project root and appends its stub to `.gitignore`.
         $shared = [
             '.gitignore' => 'layers/shared/stubs/gitignore',
-            'config/modules/debug-runtime.php' => 'layers/shared/project/config/modules/debug-runtime.php',
+            'config/extensions/debug-runtime.php' => 'layers/shared/project/config/extensions/debug-runtime.php',
             'docker/host-user.php' => 'layers/shared/project/docker/host-user.php',
             'docker/php/Dockerfile' => 'layers/shared/project/docker/php/Dockerfile',
             'docker/php/extensions' => 'layers/shared/project/docker/php/extensions',
@@ -555,7 +555,7 @@ final class LayerProvider
                 ...$shared,
                 'Caddyfile' => 'layers/franken-php/Caddyfile',
                 'compose.yaml' => 'layers/franken-php-worker/compose.yaml',
-                'config/container/runtime.php' => 'layers/franken-php-worker/config/container/runtime.php',
+                'config/extensions/runtime.php' => 'layers/franken-php-worker/config/extensions/runtime.php',
                 'public/index.php' => 'layers/franken-php-worker/public/index.php',
             ],
             'nginx' => [
@@ -567,7 +567,7 @@ final class LayerProvider
                 ...$shared,
                 '.rr.yaml' => 'layers/road-runner/.rr.yaml',
                 'compose.yaml' => 'layers/road-runner/compose.yaml',
-                'config/container/runtime.php' => 'layers/road-runner/config/container/runtime.php',
+                'config/extensions/runtime.php' => 'layers/road-runner/config/extensions/runtime.php',
                 'public/index.php' => 'layers/road-runner/public/index.php',
             ],
         ];
