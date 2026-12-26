@@ -247,7 +247,7 @@ final class LayerTest extends TestCase
         );
         self::assertStringContainsString(
             'The layer "yaml" requires a layer of the group "runtime"; select one of: angie, apache, '
-            . 'franken-php, franken-php-worker, nginx, road-runner.',
+            . 'franken-php, franken-php-worker, nginx, rapira, rapira-worker, road-runner.',
             $result->errorOutput,
             'Error must list the runtime layers.',
         );
@@ -267,7 +267,7 @@ final class LayerTest extends TestCase
         );
         self::assertStringContainsString(
             'The provider has no layer "tomcat". Available layers: angie, apache, franken-php, franken-php-worker, '
-            . 'nginx, road-runner, memcached, mongodb, soap, yaml, xdebug-request, vscode, phpstorm, skills.',
+            . 'nginx, rapira, rapira-worker, road-runner, memcached, mongodb, soap, yaml, xdebug-request, vscode, phpstorm, skills.',
             $result->errorOutput,
             'Error must list the layers.',
         );
@@ -905,6 +905,7 @@ final class LayerTest extends TestCase
     }
 
     #[TestWith(['franken-php-worker'], 'franken-php-worker')]
+    #[TestWith(['rapira-worker'], 'rapira-worker')]
     #[TestWith(['road-runner'], 'road-runner')]
     public function testStarterConfigurationGainsTheContainerDefinitionsOfAWorkerLayer(string $layer): void
     {
@@ -1099,8 +1100,8 @@ final class LayerTest extends TestCase
         );
         self::assertStringContainsString(
             'The provider ships its files through layers; select one of: angie, apache, franken-php, '
-            . 'franken-php-worker, nginx, road-runner, memcached, mongodb, soap, yaml, xdebug-request, vscode, '
-            . 'phpstorm, skills.',
+            . 'franken-php-worker, nginx, rapira, rapira-worker, road-runner, memcached, mongodb, soap, yaml, '
+            . 'xdebug-request, vscode, phpstorm, skills.',
             $result->errorOutput,
             'Error must list the layers.',
         );

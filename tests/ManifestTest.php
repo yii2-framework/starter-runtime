@@ -55,6 +55,19 @@ final class ManifestTest extends TestCase
             'Layers must contribute requirements.',
         );
 
+        // it requires PHP 8.4, and this package is developed and tested on PHP 8.3 too.
+        self::assertSame(
+            '^0.1',
+            $contributed['yii2-extensions/rapira'] ?? null,
+            "Constraint of 'yii2-extensions/rapira' must match.",
+        );
+        self::assertNull(
+            Json::find($composer, 'require-dev', 'yii2-extensions/rapira'),
+            "'yii2-extensions/rapira' must not keep Composer from installing on PHP 8.3.",
+        );
+
+        unset($contributed['yii2-extensions/rapira']);
+
         foreach ($contributed as $package => $constraint) {
             self::assertSame(
                 $constraint,
@@ -269,6 +282,8 @@ final class ManifestTest extends TestCase
                 'franken-php',
                 'franken-php-worker',
                 'nginx',
+                'rapira',
+                'rapira-worker',
                 'road-runner',
                 'memcached',
                 'mongodb',

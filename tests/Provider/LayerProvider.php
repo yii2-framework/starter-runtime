@@ -35,6 +35,10 @@ final class LayerProvider
                 'franken-php-worker',
                 'layers/franken-php-worker/public/index.php',
             ],
+            'rapira-worker' => [
+                'rapira-worker',
+                'layers/rapira-worker/public/index.php',
+            ],
             'road-runner' => [
                 'road-runner',
                 'layers/road-runner/public/index.php',
@@ -106,6 +110,16 @@ final class LayerProvider
                 'nginx',
                 $files['nginx'],
                 [],
+            ],
+            'rapira' => [
+                'rapira',
+                $files['rapira'],
+                [],
+            ],
+            'rapira-worker' => [
+                'rapira-worker',
+                $files['rapira-worker'],
+                $requirements['rapira-worker'],
             ],
             'road-runner' => [
                 'road-runner',
@@ -211,6 +225,16 @@ final class LayerProvider
             'nginx' => [
                 'nginx',
                 'nginx with PHP-FPM, run with Docker Compose.',
+                ['docker'],
+            ],
+            'rapira' => [
+                'rapira',
+                'Rapira in classic mode, run with Docker Compose.',
+                ['docker'],
+            ],
+            'rapira-worker' => [
+                'rapira-worker',
+                'Rapira in worker mode, run with Docker Compose.',
                 ['docker'],
             ],
             'road-runner' => [
@@ -350,6 +374,12 @@ final class LayerProvider
                 ['config/extensions/runtime.php'],
                 $files['franken-php'],
             ],
+            'franken-php-worker to rapira-worker' => [
+                'franken-php-worker',
+                'rapira-worker',
+                $frankenPhp,
+                $files['rapira-worker'],
+            ],
             'franken-php-worker to road-runner' => [
                 'franken-php-worker',
                 'road-runner',
@@ -374,11 +404,29 @@ final class LayerProvider
                 $nginx,
                 $files['franken-php'],
             ],
+            'nginx to rapira' => [
+                'nginx',
+                'rapira',
+                $nginx,
+                $files['rapira'],
+            ],
             'nginx to road-runner' => [
                 'nginx',
                 'road-runner',
                 $nginx,
                 $files['road-runner'],
+            ],
+            'rapira to rapira-worker' => [
+                'rapira',
+                'rapira-worker',
+                [],
+                $files['rapira-worker'],
+            ],
+            'rapira-worker to rapira' => [
+                'rapira-worker',
+                'rapira',
+                ['config/extensions/runtime.php'],
+                $files['rapira'],
             ],
             'road-runner to franken-php-worker' => [
                 'road-runner',
@@ -466,6 +514,20 @@ final class LayerProvider
                     'docker/xdebug.env',
                 ],
             ],
+            'rapira-worker' => [
+                'rapira-worker',
+                $requirements['rapira-worker'],
+                [
+                    '.gitignore',
+                    'compose.yaml',
+                    'config/extensions/debug-runtime.php',
+                    'config/extensions/runtime.php',
+                    'docker/host-user.php',
+                    'docker/php/Dockerfile',
+                    'docker/php/extensions',
+                    'docker/xdebug.env',
+                ],
+            ],
             'road-runner' => [
                 'road-runner',
                 $requirements['road-runner'],
@@ -492,12 +554,30 @@ final class LayerProvider
         $requirements = self::requirements();
 
         return [
+            'franken-php-worker to rapira-worker' => [
+                'franken-php-worker',
+                'rapira-worker',
+                [
+                    'httpsoft/http-message',
+                    'yii2-extensions/franken-php',
+                ],
+                $requirements['rapira-worker'],
+            ],
             'franken-php-worker to road-runner' => [
                 'franken-php-worker',
                 'road-runner',
                 [
                     'httpsoft/http-message',
                     'yii2-extensions/franken-php',
+                ],
+                $requirements['road-runner'],
+            ],
+            'rapira-worker to road-runner' => [
+                'rapira-worker',
+                'road-runner',
+                [
+                    'httpsoft/http-message',
+                    'yii2-extensions/rapira',
                 ],
                 $requirements['road-runner'],
             ],
@@ -520,6 +600,8 @@ final class LayerProvider
      *     franken-php: array<string, string>,
      *     franken-php-worker: array<string, string>,
      *     nginx: array<string, string>,
+     *     rapira: array<string, string>,
+     *     rapira-worker: array<string, string>,
      *     road-runner: array<string, string>,
      * }
      */
@@ -563,6 +645,16 @@ final class LayerProvider
                 'compose.yaml' => 'layers/nginx/compose.yaml',
                 'docker/nginx/default.conf' => 'layers/nginx/docker/nginx/default.conf',
             ],
+            'rapira' => [
+                ...$shared,
+                'compose.yaml' => 'layers/rapira/compose.yaml',
+            ],
+            'rapira-worker' => [
+                ...$shared,
+                'compose.yaml' => 'layers/rapira-worker/compose.yaml',
+                'config/extensions/runtime.php' => 'layers/rapira-worker/config/extensions/runtime.php',
+                'public/index.php' => 'layers/rapira-worker/public/index.php',
+            ],
             'road-runner' => [
                 ...$shared,
                 '.rr.yaml' => 'layers/road-runner/.rr.yaml',
@@ -576,6 +668,7 @@ final class LayerProvider
     /**
      * @return array{
      *     franken-php-worker: array<string, string>,
+     *     rapira-worker: array<string, string>,
      *     road-runner: array<string, string>,
      * }
      */
@@ -585,6 +678,10 @@ final class LayerProvider
             'franken-php-worker' => [
                 'httpsoft/http-message' => '^1.1',
                 'yii2-extensions/franken-php' => '^0.5',
+            ],
+            'rapira-worker' => [
+                'httpsoft/http-message' => '^1.1',
+                'yii2-extensions/rapira' => '^0.1',
             ],
             'road-runner' => [
                 'httpsoft/http-message' => '^1.1',

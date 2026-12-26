@@ -27,3 +27,7 @@ parameters:
         -
             identifier: require.fileNotFound
             path: layers/*/public/index.php
+        # `yii2-extensions/rapira` requires PHP 8.4, so it is no development requirement of this package.
+        -
+            identifier: class.notFound
+            path: layers/rapira-worker/public/index.php

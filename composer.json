@@ -1,7 +1,7 @@
 {
     "name": "yii2-framework/starter-runtime",
     "type": "yii2-scaffold",
-    "description": "Runtime layers for applications built from yii2-framework/starter: Apache, nginx or Angie with PHP-FPM, FrankenPHP in classic and worker mode, and RoadRunner, run with Docker Compose.",
+    "description": "Runtime layers for applications built from yii2-framework/starter: Apache, nginx or Angie with PHP-FPM, FrankenPHP and Rapira in classic and worker mode, and RoadRunner, run with Docker Compose.",
     "homepage": "https://github.com/yii2-framework/starter-runtime",
     "keywords": [
         "angie",
@@ -10,6 +10,7 @@
         "frankenphp",
         "layer",
         "nginx",
+        "rapira",
         "roadrunner",
         "runtime",
         "scaffold",
