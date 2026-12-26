@@ -197,8 +197,8 @@ workers, one PHP request per HTTP request; `supervisord` runs both. Every proces
 
 The image brings PHP and its extensions, intl among them, the virtual host and its rules: it sends every path that is
 neither a file nor a directory to `public/index.php`, and adds the security headers. `public/.htaccess` keeps them with
-`RewriteOptions Inherit` and adds only what they leave open. The project holds no Dockerfile and no server
-configuration.
+`RewriteOptions Inherit` and adds only what they leave open. The project holds only the shared
+[Dockerfile](#files-every-layer-ships) and no server configuration.
 
 Without Docker, the `.htaccess` no longer routes the requests by itself: serve `public/` from an Apache 2.4 with
 PHP-FPM, mod_rewrite enabled and `AllowOverride FileInfo` (or `All`) for the directory, and let the virtual host send
@@ -354,11 +354,11 @@ the official image. nginx starts once PHP-FPM answers its health check.
 | `docker/nginx/default.conf` | `replace` | Server block: root `/app/public`, the entry script to `app:9000` with a read timeout of an hour, refused paths, headers and the health route.                                                                                                                                                                       |
 
 The image brings PHP and its extensions, intl among them, and the PHP-FPM pool, which passes the environment of the
-container to PHP; the project holds no Dockerfile. `compose.yaml` passes `APP_URL`, `PHP_DISPLAY_ERRORS` (`1`),
-`SKIP_COMPOSER_INSTALL` (`true`), `XDEBUG_MODE` (`develop,debug`), `XDEBUG_CONFIG` and `PHP_IDE_SERVER` to it, with the
-defaults and the reasons of [`apache`](#variables-of-apache); the PHP settings are those of
-[PHP settings of `apache`](#php-settings-of-apache). `WEB_IMAGE` names another nginx image or tag; the server block
-listens on port 80, as the official image does.
+container to PHP; the project holds only the shared [Dockerfile](#files-every-layer-ships). `compose.yaml` passes
+`APP_URL`, `PHP_DISPLAY_ERRORS` (`1`), `SKIP_COMPOSER_INSTALL` (`true`), `XDEBUG_MODE` (`develop,debug`),
+`XDEBUG_CONFIG` and `PHP_IDE_SERVER` to it, with the defaults and the reasons of [`apache`](#variables-of-apache); the
+PHP settings are those of [PHP settings of `apache`](#php-settings-of-apache). `WEB_IMAGE` names another nginx image or
+tag; the server block listens on port 80, as the official image does.
 
 Releases of this package before the image built PHP-FPM from `docker/php-fpm/Dockerfile` (`php:8.5-fpm` with intl and
 `php.ini-development`). The Composer run that updates the package rewrites `compose.yaml` and reports
@@ -410,8 +410,8 @@ request runs `public/index.php` from the start, as under PHP-FPM.
 | `compose.yaml` | `replace` | Service `app`: runs the [image](#published-images) `APP_IMAGE` with its own start and health check, passes the [variables](#variables-of-franken-php) to the container, maps `APP_PORT` to port 8080. |
 
 The image brings PHP and its extensions, intl among them, and starts `frankenphp run` with the `Caddyfile` of the
-project, from the project root; the project holds no Dockerfile. Caddy keeps its state under `/tmp/frankenphp` in the
-container, and its admin API is off.
+project, from the project root; the project holds only the shared [Dockerfile](#files-every-layer-ships). Caddy keeps
+its state under `/tmp/frankenphp` in the container, and its admin API is off.
 
 Without Docker, a FrankenPHP build with the intl extension serves the project with `frankenphp run --config Caddyfile`,
 run from the project root: every variable the `Caddyfile` reads has the default of the image.
@@ -508,11 +508,11 @@ PHP-FPM. Rapira is one process that runs PHP in threads, one worker per CPU core
 | -------------- | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `compose.yaml` | `replace` | Service `app`: runs the [image](#published-images) `APP_IMAGE` with its own start and health check, passes the [variables](#variables-of-rapira) to the container, maps `APP_PORT` to port 8080. |
 
-The image brings PHP and its extensions, intl among them, and starts `rapira serve`; the project holds no Dockerfile and
-no server configuration. Rapira reads no variable itself, so the image writes `/run/yii2/rapira/rapira.toml` in the
-container from the variables at every start. A `rapira.toml` in the project root takes its place, and then
-`RAPIRA_HTTP_PORT`, `RAPIRA_MODE`, `RAPIRA_WORKER_COUNT`, `RAPIRA_MAX_REQUESTS` and `RAPIRA_LOG_LEVEL` have no effect;
-the [image documentation][image-rapira] lists what such a file needs.
+The image brings PHP and its extensions, intl among them, and starts `rapira serve`; the project holds only the shared
+[Dockerfile](#files-every-layer-ships) and no server configuration. Rapira reads no variable itself, so the image writes
+`/run/yii2/rapira/rapira.toml` in the container from the variables at every start. A `rapira.toml` in the project root
+takes its place, and then `RAPIRA_HTTP_PORT`, `RAPIRA_MODE`, `RAPIRA_WORKER_COUNT`, `RAPIRA_MAX_REQUESTS` and
+`RAPIRA_LOG_LEVEL` have no effect; the [image documentation][image-rapira] lists what such a file needs.
 
 Rapira does less than the other servers: it adds no security header and refuses no path by itself (see
 [What the server configuration does](#what-the-server-configuration-does)), and writes no access log.
@@ -604,7 +604,8 @@ starts one worker per CPU core.
 
 `add` writes `yii2-extensions/road-runner` `^0.5` and `httpsoft/http-message` `^1.1` into `require`; Composer installs
 `yii2-extensions/psr-bridge` and the PHP side of RoadRunner with them. The `rr` binary, PHP and its extensions, intl and
-sockets among them, come with the image; the project holds no Dockerfile and no binary.
+sockets among them, come with the image; the project holds only the shared [Dockerfile](#files-every-layer-ships) and no
+binary.
 
 A worker writes PHP errors to standard error, where RoadRunner logs them: standard output carries the protocol between
 RoadRunner and the worker, and a notice written there before the application handles errors, while the configuration
