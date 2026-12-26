@@ -21,7 +21,7 @@
 
 <p align="center">
     <strong>Runtime layers for applications built from <code>yii2-framework/starter</code></strong><br>
-    <em>Pick one layer: Apache, nginx or Angie with PHP-FPM, FrankenPHP in classic or worker mode, or RoadRunner, each started with Docker Compose</em>
+    <em>Pick one layer: Apache, nginx or Angie with PHP-FPM, FrankenPHP or Rapira in classic or worker mode, or RoadRunner, each started with Docker Compose</em>
 </p>
 
 ## How it works
@@ -37,6 +37,8 @@ layers, and a project takes one layer of the group `runtime`:
 | `angie`              | Angie with PHP-FPM, run with Docker Compose.         | `docker` |
 | `franken-php`        | FrankenPHP in classic mode, run with Docker Compose. | `docker` |
 | `franken-php-worker` | FrankenPHP in worker mode, run with Docker Compose.  | `docker` |
+| `rapira`             | Rapira in classic mode, run with Docker Compose.     | `docker` |
+| `rapira-worker`      | Rapira in worker mode, run with Docker Compose.      | `docker` |
 | `road-runner`        | RoadRunner, run with Docker Compose.                 | `docker` |
 
 and any number of the group `extensions`, the PHP extensions the images do not load, built into the image of the
@@ -56,9 +58,9 @@ The installer offers it already selected.
 - writes the server configuration and a `compose.yaml` that serves the application at `http://localhost:8080`, published
   on the loopback addresses of the host only, with the project mounted in the container, in an image built on a
   published image of [`docker-images`][image] that `APP_IMAGE` can replace: `ghcr.io/yii2-extensions/apache`,
-  `ghcr.io/yii2-extensions/frankenphp` for both FrankenPHP layers, `ghcr.io/yii2-extensions/road-runner`, and
-  `ghcr.io/yii2-extensions/fpm` behind the official nginx image under `nginx` and the official Angie image under
-  `angie`;
+  `ghcr.io/yii2-extensions/frankenphp` for both FrankenPHP layers, `ghcr.io/yii2-extensions/rapira` for both Rapira
+  layers, which has PHP 8.4 and newer only, `ghcr.io/yii2-extensions/road-runner`, and `ghcr.io/yii2-extensions/fpm`
+  behind the official nginx image under `nginx` and the official Angie image under `angie`;
 - builds into that image, with `docker/php/Dockerfile`, the PHP extensions `docker/php/extensions` lists, on the first
   `docker compose up --detach --wait` after the list changes;
 - declares a health check that turns the container healthy about a second after the server answers, so
@@ -71,16 +73,21 @@ The installer offers it already selected.
 - serves the files under `public/`, sends every other request to the application, refuses hidden files and every other
   PHP file, and adds the `X-Content-Type-Options`, `X-Frame-Options` and `Referrer-Policy` headers. Under `apache` the
   image adds its own rules and headers; under `road-runner` the application answers a refused path with its 404 page,
-  and a hidden file is refused by its extension.
+  and a hidden file is refused by its extension; under the Rapira layers the application answers a refused path too, and
+  Rapira adds none of the headers.
 
-The classic layers, `apache`, `nginx`, `angie` and `franken-php`, ship no file of the starter: the application keeps
-running the starter's `public/index.php` unchanged, one PHP request per HTTP request, and needs no Composer package.
+The classic layers, `apache`, `nginx`, `angie`, `franken-php` and `rapira`, ship no file of the starter: the application
+keeps running the starter's `public/index.php` unchanged, one PHP request per HTTP request, and needs no Composer
+package.
 
-The worker layers, `franken-php-worker` and `road-runner`, keep the application in memory and answer request after
-request with it, through [`yii2-extensions/psr-bridge`][psr-bridge]. Each one ships its own `public/index.php` over the
-starter's, binds the PSR-17 factories in `config/extensions/runtime.php`, an extension point of the starter, and adds
-its runtime package and `httpsoft/http-message` to the `require` section of the project, so `composer update` follows
-the `add`.
+The worker layers, `franken-php-worker`, `rapira-worker` and `road-runner`, keep the application in memory and answer
+request after request with it, through [`yii2-extensions/psr-bridge`][psr-bridge]. Each one ships its own
+`public/index.php` over the starter's, binds the PSR-17 factories in `config/extensions/runtime.php`, an extension point
+of the starter, and adds its runtime package and `httpsoft/http-message` to the `require` section of the project, so
+`composer update` follows the `add`. `rapira-worker` needs PHP 8.4 or later for Composer, and serves the third mode of
+Rapira too: `dispatcher` is a
+[value of `RAPIRA_MODE`](https://github.com/yii2-framework/starter-runtime/blob/main/docs/installation.md#dispatcher-mode),
+not a layer.
 
 ## Quick start
 
@@ -96,12 +103,12 @@ docker compose up --detach --wait
 ```
 
 The application answers at `http://localhost:8080`; its pages need the views of a frontend layer, such as one of
-[`starter-frontend`][starter-frontend]. Replace `nginx` with `apache`, `angie` or `franken-php` for another server, and
-add `--layer=yaml` and the other extensions you need to the same `add`. A worker layer also needs its Composer packages
-before the start, and the same `composer update` writes `.env`:
+[`starter-frontend`][starter-frontend]. Replace `nginx` with `apache`, `angie`, `franken-php` or `rapira` for another
+server, and add `--layer=yaml` and the other extensions you need to the same `add`. A worker layer also needs its
+Composer packages before the start, and the same `composer update` writes `.env`:
 
 ```bash
-vendor/bin/scaffold add yii2-framework/starter-runtime --layer=franken-php-worker --yes    # or road-runner
+vendor/bin/scaffold add yii2-framework/starter-runtime --layer=franken-php-worker --yes    # or rapira-worker, road-runner
 composer update
 docker compose up --detach --wait
 ```

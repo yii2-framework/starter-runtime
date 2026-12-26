@@ -163,6 +163,64 @@
                 }
             }
         },
+        "rapira": {
+            "summary": "Rapira in classic mode, run with Docker Compose.",
+            "group": "runtime",
+            "requires-tools": ["docker"],
+            "copy": [
+                { "from": "layers/shared/project", "to": "." },
+                {
+                    "from": "layers/shared/stubs/gitignore",
+                    "to": ".gitignore"
+                },
+                { "from": "layers/rapira/compose.yaml", "to": "compose.yaml" }
+            ],
+            "extends": ["yii2-framework/starter"],
+            "composer": {
+                "scripts": {
+                    "post-install-cmd": ["@php docker/host-user.php"],
+                    "post-update-cmd": ["@php docker/host-user.php"]
+                }
+            }
+        },
+        "rapira-worker": {
+            "summary": "Rapira in worker mode, run with Docker Compose.",
+            "group": "runtime",
+            "requires-tools": ["docker"],
+            "copy": [
+                { "from": "layers/shared/project", "to": "." },
+                {
+                    "from": "layers/shared/stubs/gitignore",
+                    "to": ".gitignore"
+                },
+                {
+                    "from": "layers/rapira-worker/compose.yaml",
+                    "to": "compose.yaml"
+                },
+                {
+                    "from": "layers/rapira-worker/config/extensions/runtime.php",
+                    "to": "config/extensions/runtime.php"
+                },
+                {
+                    "from": "layers/rapira-worker/public/index.php",
+                    "to": "public/index.php"
+                }
+            ],
+            "extends": ["yii2-framework/starter"],
+            "modes": {
+                "public/index.php": "replace"
+            },
+            "composer": {
+                "scripts": {
+                    "post-install-cmd": ["@php docker/host-user.php"],
+                    "post-update-cmd": ["@php docker/host-user.php"]
+                },
+                "require": {
+                    "httpsoft/http-message": "^1.1",
+                    "yii2-extensions/rapira": "^0.1"
+                }
+            }
+        },
         "road-runner": {
             "summary": "RoadRunner, run with Docker Compose.",
             "group": "runtime",

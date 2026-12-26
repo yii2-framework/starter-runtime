@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## 0.2.1 Under development
 
+- feat: add the `rapira` and `rapira-worker` layers: Rapira in classic or worker mode, run with Docker Compose, on PHP `8.4` and newer.
+
 ## 0.2.0 December 25, 2026
 
 - feat: publish the port on both loopback addresses and pass `APP_URL`, by default `http://localhost:<APP_PORT>`, to PHP in every runtime layer.

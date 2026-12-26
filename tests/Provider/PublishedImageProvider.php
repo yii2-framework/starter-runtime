@@ -22,6 +22,8 @@ final class PublishedImageProvider
             'apache' => ['layers/apache/compose.yaml'],
             'franken-php' => ['layers/franken-php/compose.yaml'],
             'franken-php-worker' => ['layers/franken-php-worker/compose.yaml'],
+            'rapira' => ['layers/rapira/compose.yaml'],
+            'rapira-worker' => ['layers/rapira-worker/compose.yaml'],
             'road-runner' => ['layers/road-runner/compose.yaml'],
         ];
     }
@@ -64,6 +66,14 @@ final class PublishedImageProvider
                 'layers/nginx/compose.yaml',
                 '80',
             ],
+            'rapira' => [
+                'layers/rapira/compose.yaml',
+                '8080',
+            ],
+            'rapira-worker' => [
+                'layers/rapira-worker/compose.yaml',
+                '8080',
+            ],
             'road-runner' => [
                 'layers/road-runner/compose.yaml',
                 '8080',
@@ -82,6 +92,7 @@ final class PublishedImageProvider
             ...self::dockerfileLines(),
             ...self::frankenPhpLines(),
             ...self::nginxLines(),
+            ...self::rapiraLines(),
             ...self::roadRunnerLines(),
             ...self::xdebugLines(),
             'xdebug-request docker/xdebug.env' => [
@@ -103,6 +114,8 @@ final class PublishedImageProvider
             'franken-php compose.yaml' => ['layers/franken-php/compose.yaml'],
             'franken-php-worker compose.yaml' => ['layers/franken-php-worker/compose.yaml'],
             'nginx compose.yaml' => ['layers/nginx/compose.yaml'],
+            'rapira compose.yaml' => ['layers/rapira/compose.yaml'],
+            'rapira-worker compose.yaml' => ['layers/rapira-worker/compose.yaml'],
             'road-runner .rr.yaml' => ['layers/road-runner/.rr.yaml'],
             'road-runner compose.yaml' => ['layers/road-runner/compose.yaml'],
         ];
@@ -360,6 +373,53 @@ final class PublishedImageProvider
     /**
      * @return array<string, array{string, string}>
      */
+    private static function rapiraLines(): array
+    {
+        $lines = [
+            'rapira compose.yaml environment PHP_DISPLAY_ERRORS' => [
+                'layers/rapira/compose.yaml',
+                '      PHP_DISPLAY_ERRORS: "${PHP_DISPLAY_ERRORS:-1}"',
+            ],
+            'rapira-worker compose.yaml environment RAPIRA_MAX_REQUESTS' => [
+                'layers/rapira-worker/compose.yaml',
+                '      RAPIRA_MAX_REQUESTS: "${RAPIRA_MAX_REQUESTS:-0}"',
+            ],
+            'rapira-worker compose.yaml environment RAPIRA_MODE' => [
+                'layers/rapira-worker/compose.yaml',
+                '      RAPIRA_MODE: worker',
+            ],
+        ];
+
+        foreach (['rapira', 'rapira-worker'] as $layer) {
+            $compose = "layers/{$layer}/compose.yaml";
+
+            foreach (
+                [
+                    'RAPIRA_HTTP_PORT' => '8080',
+                    'RAPIRA_LOG_LEVEL' => 'info',
+                    'RAPIRA_STATUS_ADDRESS' => '127.0.0.1:2114',
+                    'RAPIRA_STOP_TIMEOUT' => '7',
+                    'SKIP_COMPOSER_INSTALL' => 'true',
+                ] as $name => $default
+            ) {
+                $lines["{$layer} compose.yaml environment {$name}"] = [
+                    $compose,
+                    "      {$name}: \"\${{$name}:-{$default}}\"",
+                ];
+            }
+
+            $lines["{$layer} compose.yaml build argument APP_IMAGE"] = [
+                $compose,
+                '        APP_IMAGE: "${APP_IMAGE:-ghcr.io/yii2-extensions/rapira:8.5-debian-dev}"',
+            ];
+        }
+
+        return $lines;
+    }
+
+    /**
+     * @return array<string, array{string, string}>
+     */
     private static function roadRunnerLines(): array
     {
         $compose = 'layers/road-runner/compose.yaml';
@@ -440,9 +500,9 @@ final class PublishedImageProvider
     {
         $lines = [];
 
-        foreach (['angie', 'apache', 'franken-php', 'franken-php-worker', 'nginx', 'road-runner'] as $layer) {
+        foreach (['angie', 'apache', 'franken-php', 'franken-php-worker', 'nginx', 'rapira', 'rapira-worker', 'road-runner'] as $layer) {
             $compose = "layers/{$layer}/compose.yaml";
-            $mode = in_array($layer, ['franken-php-worker', 'road-runner'], true) ? 'off' : 'develop,debug';
+            $mode = in_array($layer, ['franken-php-worker', 'rapira-worker', 'road-runner'], true) ? 'off' : 'develop,debug';
 
             $lines["{$layer} XDEBUG_MODE"] = [
                 $compose,
