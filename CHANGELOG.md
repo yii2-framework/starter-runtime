@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## 0.2.1 Under development
+## 0.2.1 December 26, 2026
 
 - feat: add the `rapira` and `rapira-worker` layers: Rapira in classic or worker mode, run with Docker Compose, on PHP `8.4` and newer.
 
