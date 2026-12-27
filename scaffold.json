@@ -134,7 +134,7 @@
                 },
                 "require": {
                     "httpsoft/http-message": "^1.1",
-                    "yii2-extensions/franken-php": "^0.5"
+                    "yii2-extensions/franken-php": "^0.6.2"
                 }
             }
         },
@@ -217,7 +217,7 @@
                 },
                 "require": {
                     "httpsoft/http-message": "^1.1",
-                    "yii2-extensions/rapira": "^0.1"
+                    "yii2-extensions/rapira": "^0.1.3"
                 }
             }
         },
@@ -256,7 +256,7 @@
                 },
                 "require": {
                     "httpsoft/http-message": "^1.1",
-                    "yii2-extensions/road-runner": "^0.5"
+                    "yii2-extensions/road-runner": "^0.6.3"
                 }
             }
         },

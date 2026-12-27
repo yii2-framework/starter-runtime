@@ -677,15 +677,15 @@ final class LayerProvider
         return [
             'franken-php-worker' => [
                 'httpsoft/http-message' => '^1.1',
-                'yii2-extensions/franken-php' => '^0.5',
+                'yii2-extensions/franken-php' => '^0.6.2',
             ],
             'rapira-worker' => [
                 'httpsoft/http-message' => '^1.1',
-                'yii2-extensions/rapira' => '^0.1',
+                'yii2-extensions/rapira' => '^0.1.3',
             ],
             'road-runner' => [
                 'httpsoft/http-message' => '^1.1',
-                'yii2-extensions/road-runner' => '^0.5',
+                'yii2-extensions/road-runner' => '^0.6.3',
             ],
         ];
     }

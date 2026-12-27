@@ -11,7 +11,7 @@ use Psr\Http\Message\{
 };
 
 // Shipped by the `franken-php-worker` layer of `yii2-framework/starter-runtime`: the PSR-17 factories with which the
-// PSR bridge creates the request of each iteration and converts the Yii response.
+// PSR bridge creates each request and converts the Yii response. Only the runner before `0.6` uses the one of requests.
 return [
     'container' => [
         'definitions' => [

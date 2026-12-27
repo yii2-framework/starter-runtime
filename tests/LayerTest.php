@@ -9,7 +9,7 @@ use PHPUnit\Framework\Attributes\{DataProviderExternal, TestWith};
 use PHPUnit\Framework\TestCase;
 use Psr\Http\Message\ServerRequestFactoryInterface;
 use yii2\framework\starter\runtime\tests\Provider\LayerProvider;
-use yii2\framework\starter\runtime\tests\Support\{Json, ScaffoldProject};
+use yii2\framework\starter\runtime\tests\Support\{Json, PhpProcess, ScaffoldProject};
 
 use function array_keys;
 use function dirname;
@@ -356,6 +356,43 @@ final class LayerTest extends TestCase
         );
     }
 
+    #[TestWith(['franken-php-worker'], 'franken-php-worker')]
+    #[TestWith(['road-runner'], 'road-runner')]
+    public function testEntryScriptAnswersARequestWithTheInstalledBridge(string $layer): void
+    {
+        $project = ScaffoldProject::create("entry-{$layer}");
+
+        self::assertSame(
+            0,
+            $project->run('add', ScaffoldProject::PACKAGE, "--layer={$layer}", '--yes')->exitCode,
+            'Add must succeed.',
+        );
+
+        $repository = dirname(__DIR__);
+
+        // loaded after `runtime.php`, as `config/web.php` reads the files in name order.
+        $project->write(
+            'config/extensions/server.php',
+            "<?php\n\nreturn require '{$repository}/tests/Fixture/server/{$layer}.php';\n",
+        );
+        $project->write('config/params.php', "<?php\n\nreturn ['cookieValidationKey' => 'test'];\n");
+        $project->write('resources/views/layouts/main.php', "<?= \$content ?>\n");
+        $project->write('resources/views/site/home.php', "Home\n");
+        $project->write(
+            'vendor/autoload.php',
+            "<?php\n\n(require '{$repository}/vendor/autoload.php')->addPsr4('app\\\\', __DIR__ . '/../src');\n"
+            . "require '{$repository}/vendor/yiisoft/yii2/Yii.php';\n",
+        );
+
+        $result = PhpProcess::run($project->path('.'), $project->path('public/index.php'));
+
+        self::assertSame(
+            'status 200',
+            $result->errorOutput,
+            'Home page must be answered.',
+        );
+    }
+
     public function testExtensionLayersStackTheirLinesInOneListThatFollowsTheSelection(): void
     {
         $project = ScaffoldProject::create('extensions');
@@ -497,7 +534,7 @@ final class LayerTest extends TestCase
         ];
         $composer['require'] = [
             'httpsoft/http-message' => '^1.1',
-            'yii2-extensions/franken-php' => '^0.5.1',
+            'yii2-extensions/franken-php' => '^0.7',
         ];
 
         $project->write('composer.json', Json::encode($composer));
@@ -515,7 +552,7 @@ final class LayerTest extends TestCase
             'Edited script item must stay; the untouched one must go with its emptied list.',
         );
         self::assertSame(
-            ['yii2-extensions/franken-php' => '^0.5.1'],
+            ['yii2-extensions/franken-php' => '^0.7'],
             Json::find($project->composerJson(), 'require'),
             'Changed constraint must stay; the untouched requirement must go.',
         );
