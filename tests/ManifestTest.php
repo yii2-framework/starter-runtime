@@ -57,7 +57,7 @@ final class ManifestTest extends TestCase
 
         // it requires PHP 8.4, and this package is developed and tested on PHP 8.3 too.
         self::assertSame(
-            '^0.1',
+            '^0.1.3',
             $contributed['yii2-extensions/rapira'] ?? null,
             "Constraint of 'yii2-extensions/rapira' must match.",
         );

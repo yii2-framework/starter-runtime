@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## 0.2.2 Under development
 
+- feat: raise the worker layers to the PSR bridge `0.6`, whose runners describe the worker to the Runtime panel of the debugger.
+
 ## 0.2.1 December 26, 2026
 
 - feat: add the `rapira` and `rapira-worker` layers: Rapira in classic or worker mode, run with Docker Compose, on PHP `8.4` and newer.

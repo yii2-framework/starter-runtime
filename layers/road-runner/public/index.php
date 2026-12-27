@@ -22,9 +22,6 @@ require __DIR__ . '/../vendor/autoload.php';
 /** @var array<string, mixed> $config */
 $config = require __DIR__ . '/../config/web.php';
 
-// open the session when the application asks for it, as a classic server does, instead of before every request.
-$config['useSession'] = false;
-
 // RoadRunner replaces the worker after `pool.max_jobs` requests of `.rr.yaml`, and also once memory reaches 90% of
 // `memory_limit`: the runner then declines every new request, so RoadRunner hands it to a new worker.
 exit((new RoadRunner(new Application($config)))->run());

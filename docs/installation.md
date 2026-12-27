@@ -430,7 +430,7 @@ of `compose.override.yaml` sets another number.
 | `config/extensions/runtime.php` | `replace` | The PSR-17 factories of `httpsoft/http-message`, with which the PSR bridge builds the requests and the responses; `config/web.php` merges them into `container`.                |
 | `public/index.php`              | `replace` | Takes the place of the entry script of the starter: builds `yii2\extensions\psrbridge\http\Application` from `config/web.php` and runs `yii2\extensions\frankenphp\FrankenPHP`. |
 
-`add` writes `yii2-extensions/franken-php` `^0.5` and `httpsoft/http-message` `^1.1` into `require`; Composer installs
+`add` writes `yii2-extensions/franken-php` `^0.6.2` and `httpsoft/http-message` `^1.1` into `require`; Composer installs
 `yii2-extensions/psr-bridge` with them. `compose.yaml` turns the admin API on at `unix//tmp/frankenphp-admin.sock`,
 which only processes of the container reach, so the workers can be restarted after a change (see
 [Working with a worker layer](#working-with-a-worker-layer)).
@@ -532,7 +532,7 @@ once, which builds the application, and then answers request after request with 
 | `config/extensions/runtime.php` | `replace` | The PSR-17 factories of `httpsoft/http-message`, with which the PSR bridge builds the requests and the responses; `config/web.php` merges them into `container`.        |
 | `public/index.php`              | `replace` | Takes the place of the entry script of the starter: builds `yii2\extensions\psrbridge\http\Application` from `config/web.php` and runs `yii2\extensions\rapira\Rapira`. |
 
-`add` writes `yii2-extensions/rapira` `^0.1` and `httpsoft/http-message` `^1.1` into `require`; Composer installs
+`add` writes `yii2-extensions/rapira` `^0.1.3` and `httpsoft/http-message` `^1.1` into `require`; Composer installs
 `yii2-extensions/psr-bridge` with them. `yii2-extensions/rapira` requires PHP 8.4.
 
 A PHP error raised before the application handles errors, while the configuration loads for example, goes to
@@ -602,7 +602,7 @@ starts one worker per CPU core.
 | `config/extensions/runtime.php` | `replace` | The PSR-17 factories of `httpsoft/http-message` and the RoadRunner worker, created by a closure when the runner asks for it; `config/web.php` merges them into `container`.                                                                                                                  |
 | `public/index.php`              | `replace` | Takes the place of the entry script of the starter: builds `yii2\extensions\psrbridge\http\Application` from `config/web.php` and runs `yii2\extensions\roadrunner\RoadRunner`.                                                                                                              |
 
-`add` writes `yii2-extensions/road-runner` `^0.5` and `httpsoft/http-message` `^1.1` into `require`; Composer installs
+`add` writes `yii2-extensions/road-runner` `^0.6.3` and `httpsoft/http-message` `^1.1` into `require`; Composer installs
 `yii2-extensions/psr-bridge` and the PHP side of RoadRunner with them. The `rr` binary, PHP and its extensions, intl and
 sockets among them, come with the image; the project holds only the shared [Dockerfile](#files-every-layer-ships) and no
 binary.
@@ -1025,14 +1025,16 @@ other components again for every request, and keeps `db` and `cache`; the config
   memory reaches 90% of `memory_limit`, and after `RAPIRA_MAX_REQUESTS` requests when that is set.
 - **Sessions.** The entry script turns off `session.use_cookies`: the bridge sends the session cookie, signed with the
   cookie validation key, in the response. A request opens the session only when the application reads it, as under a
-  classic server: `franken-php-worker` and `road-runner` set the `useSession` property of the application to `false` for
-  that, which the bridge of `rapira-worker`, `0.6`, no longer has.
+  classic server.
 - **Request state.** Code that keeps data of a visitor in a static property or a container singleton hands it to the
   next request. The bridge guide covers `resetters` and `requestScopedSingletons` for such state.
 - **Debugger.** The debugger works under all of them, reached from the host as described in [Debugger](#debugger): each
   request gets its own record, timings and peak memory are those of the request, and the history keeps its 50 records.
-  Under `road-runner` the Request panel shows `$_GET`, `$_POST` and `$_FILES` empty, because RoadRunner does not fill
-  those variables; the request body and the headers in the same panel are right.
+- **Runtime panel.** The runner of every worker layer registers an application component named `runtime`, from which a
+  release of `yii2-extensions/debug` that has the Runtime panel reads the server, its version, the mode, the requests
+  the worker has handled and its memory, with the request limits under `franken-php-worker` and the table of the HTTP
+  workers under `road-runner`. It needs no configuration; keep the component ID `runtime` free in the configuration of
+  the application.
 - **PHP built-in server.** With a worker layer `public/index.php` runs only under its server: `./yii serve`, or
   `php -S localhost:8080 -t public public/router.php`, stops on the first request with a fatal error. Remove the layer
   to serve the application with the built-in server again.
@@ -1096,6 +1098,38 @@ The starter writes its `config/*.php` once and never updates them, so a project 
 `vendor/bin/scaffold prune --force` deletes them, a worker layer has no PSR-17 factories and the debugger refuses the
 host. Stay on `^0.1` of both packages, or take the new `config/web.php` before you prune.
 
+## Coming from version 0.2.1 with a worker layer
+
+`franken-php-worker` and `road-runner` moved from `^0.5` to `^0.6` of their runner, which installs
+`yii2-extensions/psr-bridge` `0.6`. `composer update` rewrites `public/index.php`, unless you edited it, but never
+changes a constraint of your `composer.json`, so raise it yourself:
+
+1. Update the runner and this package together:
+
+   ```bash
+   # franken-php-worker
+   composer require yii2-extensions/franken-php:^0.6.2 yii2-framework/starter-runtime:^0.2.2 --with-all-dependencies
+   # road-runner
+   composer require yii2-extensions/road-runner:^0.6.3 yii2-framework/starter-runtime:^0.2.2 --with-all-dependencies
+   # rapira-worker
+   composer require yii2-extensions/rapira:^0.1.3 yii2-framework/starter-runtime:^0.2.2 --with-all-dependencies
+   ```
+
+2. If you edited `public/index.php`, delete the line `$config['useSession'] = false;` and its comment. The bridge `0.6`
+   has no such property, and with the line every request answers 500 with
+   `Setting unknown property: yii2\extensions\psrbridge\http\Application::useSession`. Delete `syncCookieValidation`
+   too, and `cookieValidationKey` and `enableCookieValidation` of the `response` component, if you set them.
+3. Restart the container with `docker compose restart app`.
+
+Until you raise the constraint the project keeps the bridge `0.5` and still answers, but the new `public/index.php` no
+longer sets `useSession`, so that bridge opens a session, and sends its cookie, for every request. The upgrade guides of
+[`psr-bridge`][psr-bridge-upgrade], [`franken-php`][franken-php-upgrade] and [`road-runner`][road-runner-upgrade] list
+the changes that only some applications meet, such as code that reads `$_SESSION` directly or an RBAC manager with a
+cache.
+
+`vendor/bin/scaffold remove` leaves the constraint you raised in `composer.json` and names it; see
+[Removing the layer](#removing-the-layer).
+
 ## Removing the layer
 
 ```bash
@@ -1139,8 +1173,10 @@ and keeps it otherwise (`Kept ".gitignore" (merged); it is yours now and no long
 entry too, unless you keep other settings in it.
 
 [psr-bridge]: https://github.com/yii2-extensions/psr-bridge
+[psr-bridge-upgrade]: https://github.com/yii2-extensions/psr-bridge/blob/main/UPGRADE.md#060
 [angie]: https://en.angie.software/
 [debug]: https://github.com/yii2-extensions/debug
+[franken-php-upgrade]: https://github.com/yii2-extensions/franken-php/blob/main/UPGRADE.md#060
 [image]: https://github.com/yii2-extensions/docker-images
 [image-configuration]: https://github.com/yii2-extensions/docker-images/blob/main/docs/configuration.md
 [image-configuration-apache]: https://github.com/yii2-extensions/docker-images/blob/main/docs/php.md#php-settings
@@ -1152,6 +1188,7 @@ entry too, unless you keep other settings in it.
 [rapira-dispatcher]: https://github.com/yii2-extensions/rapira/blob/main/docs/configuration.md#dispatcher-mode
 [rapira-install]: https://github.com/yii2-extensions/rapira/blob/main/docs/installation.md
 [road-runner-install]: https://github.com/yii2-extensions/road-runner/blob/main/docs/installation.md
+[road-runner-upgrade]: https://github.com/yii2-extensions/road-runner/blob/main/UPGRADE.md#060
 [scaffold]: https://github.com/php-forge/scaffold
 [skill]: https://packagist.org/packages/yii2-extensions/skill
 [starter]: https://github.com/yii2-framework/starter

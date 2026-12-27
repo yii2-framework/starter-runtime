@@ -21,9 +21,6 @@ require __DIR__ . '/../vendor/autoload.php';
 /** @var array<string, mixed> $config */
 $config = require __DIR__ . '/../config/web.php';
 
-// open the session when the application asks for it, as a classic server does, instead of before every request.
-$config['useSession'] = false;
-
 // the loop ends after `MAX_REQUESTS` requests (1000 when the environment does not set it) or once memory reaches 90%
 // of `memory_limit`; the script then returns and FrankenPHP starts it again.
 (new FrankenPHP(new Application($config)))->run();
