@@ -38,7 +38,7 @@
         "phpstan/extension-installer": "^1.4",
         "phpstan/phpstan-phpunit": "^2.0",
         "phpstan/phpstan-strict-rules": "^2.0.3",
-        "phpunit/phpunit": "^12.5",
+        "phpunit/phpunit": "^13.5",
         "yii2-extensions/debug": "^0.3",
         "yii2-extensions/franken-php": "^0.6.2",
         "yii2-extensions/road-runner": "^0.6.3"
